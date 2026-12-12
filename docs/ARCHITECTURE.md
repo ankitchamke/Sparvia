@@ -1,6 +1,6 @@
 # Sparvia — Technical Architecture
 
-> Reconciled against [PHASE-03-ARCHITECTURE.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-03-ARCHITECTURE.md) and [DECISIONS.md](file:///D:/Projects/Sparvia/docs/DECISIONS.md). Application-level permission policy (Phase 04-03), Clerk integration, and service implementations remain deferred.
+> Reconciled against [PHASE-03-ARCHITECTURE.md](./baseline/PHASE-03-ARCHITECTURE.md) and [DECISIONS.md](./DECISIONS.md). Application-level permission policy (Phase 04-03), Clerk integration, and service implementations remain deferred.
 
 ## 1. Frozen Stack (`PHASE-03-ARCHITECTURE.md` §03.2, §03.5)
 
@@ -36,4 +36,5 @@
 - Cross-workspace isolation enforced via composite unique keys and composite foreign keys (`ON DELETE restrict`).
 - Parent-child consistency enforced across `enquiries -> cascade_waves`, `offers -> enquiries`, `reservations -> offers`, and `guest_tokens -> enquiries/reservations`.
 - Financial values stored as non-negative `integer` paise (32-bit signed limit: `2,147,483,647` paise / ₹21,474,836.47); ETA stored as non-negative `integer` minutes.
-- Migration workflow: `npm run db:generate` generates PostgreSQL migrations into `drizzle/`; `npm run db:check` validates snapshots; `npm run db:migrate` applies migrations using `DATABASE_URL_UNPOOLED` (pending Phase 04-02B review).
+- Migration workflow: `npm run db:generate` generates PostgreSQL migrations into `drizzle/`; `npm run db:check` validates snapshots; `npm run db:migrate` applies migrations using `DATABASE_URL_UNPOOLED` (applied and verified in Phase 04-02B; `drizzle/0000_curious_maddog.sql`).
+- Verification boundary: PostgreSQL structural integrity, composite workspace/parent-child foreign keys, unique constraints, partial active-reservation index, guest-token check constraints, and numeric/temporal check constraints are verified against Neon via `npm run test:integration` (`tests/integration/db-integrity.test.ts`). Application-level RBAC, Clerk authentication, guest token issuance/consumption, cascade escalation, offer freshness/approval enforcement, and concurrent reservation locking remain future Phase 04-03+ domain service responsibilities.

@@ -8,10 +8,10 @@ It is **not** a marketplace, inventory management system, or e-commerce applicat
 
 ## Current Implementation Status
 
-- **Current Phase:** Phase 04-02A — Database Schema and Migration Foundation (migration generated locally; not yet applied to Neon)
+- **Current Phase:** Phase 04-02B — Database Migration and Integrity Verification (initial migration applied and verified on the Neon development branch)
 - **Active Branch:** `phase/04-foundation` (Git operations managed manually by the project owner)
-- **Implemented:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations tokens, reconciled specifications (`docs/`), Zod environment validation, pooled `node-postgres` + Drizzle ORM runtime (`src/db/index.ts`), 12-table PostgreSQL schema (`src/db/schema.ts`), and initial SQL migration (`drizzle/`).
-- **Not Yet Implemented:** Remote migration execution (Phase 04-02B), Clerk authentication, RBAC, domain services, Progressive Confirmation Cascade, Historical Evidence Memory queries, and operational UI.
+- **Implemented:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations tokens, reconciled specifications (`docs/`), Zod environment validation, pooled `node-postgres` + Drizzle ORM runtime (`src/db/index.ts`), 12-table PostgreSQL schema (`src/db/schema.ts`), initial SQL migration (`drizzle/0000_curious_maddog.sql`) applied to Neon, and PostgreSQL integrity integration suite (`tests/integration/`).
+- **Not Yet Implemented:** Clerk authentication, RBAC, domain services, Progressive Confirmation Cascade, Historical Evidence Memory queries, and operational UI.
 
 ## Runtime Requirements
 
@@ -36,9 +36,10 @@ Drizzle Kit reads `DATABASE_URL_UNPOOLED` (via `@next/env` from `.env.local` / `
 npm run db:generate
 npm run db:check
 npm run db:migrate
+npm run test:integration
 ```
 
-> **Note:** `npm run db:migrate` applies generated migrations to Neon PostgreSQL and must only be executed after migration review in Phase 04-02B.
+> **Note:** `npm run db:migrate` applies generated migrations to Neon PostgreSQL via `DATABASE_URL_UNPOOLED`. `npm run test` executes offline deterministic unit tests only; `npm run test:integration` executes rollback-isolated PostgreSQL integrity tests against the configured development Neon branch.
 
 ## Environment Variables
 

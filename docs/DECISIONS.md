@@ -3,9 +3,9 @@
 This document records specification discrepancies and implementation-level database decisions resolved during **Phase 04-02A** under the approved precedence order:
 
 1. Explicit Phase 04-02A instructions and owner decisions
-2. [PHASE-01-PRD.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-01-PRD.md) mandatory product requirements
-3. [PHASE-03-ARCHITECTURE.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-03-ARCHITECTURE.md) technical architecture
-4. [PHASE-02-DESIGN.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-02-DESIGN.md) visual & interaction specification
+2. [PHASE-01-PRD.md](./baseline/PHASE-01-PRD.md) mandatory product requirements
+3. [PHASE-03-ARCHITECTURE.md](./baseline/PHASE-03-ARCHITECTURE.md) technical architecture
+4. [PHASE-02-DESIGN.md](./baseline/PHASE-02-DESIGN.md) visual & interaction specification
 5. Earlier Phase 04-01 foundation snapshots
 
 ## 1. Administrator Operational Permissions Discrepancy (Deferred to Phase 04-03)
