@@ -8,53 +8,51 @@ It is **not** a marketplace, inventory management system, or e-commerce applicat
 
 ## Current Implementation Status
 
-- **Current Phase:** Phase 04-01 — Persistent Specifications and Application Foundation
+- **Current Phase:** Phase 04-02A — Database Schema and Migration Foundation (migration generated locally; not yet applied to Neon)
 - **Active Branch:** `phase/04-foundation` (Git operations managed manually by the project owner)
-- **Implemented:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations design tokens, Geist typography, governance and specification snapshots (`AGENTS.md`, `docs/`), Vitest unit test setup, and a minimal technical verification root page.
-- **Not Yet Implemented:** Database schema/migrations, Clerk authentication, domain services, Progressive Confirmation Cascade, Historical Evidence Memory, and Incident Workspace UI.
+- **Implemented:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations tokens, reconciled specifications (`docs/`), Zod environment validation, pooled `node-postgres` + Drizzle ORM runtime (`src/db/index.ts`), 12-table PostgreSQL schema (`src/db/schema.ts`), and initial SQL migration (`drizzle/`).
+- **Not Yet Implemented:** Remote migration execution (Phase 04-02B), Clerk authentication, RBAC, domain services, Progressive Confirmation Cascade, Historical Evidence Memory queries, and operational UI.
 
 ## Runtime Requirements
 
 - **Node.js:** 22 LTS (`.node-version` specifies `22`)
 - **Package Manager:** `npm`
 
-## Installation
+## Installation & Quality Verification
 
 ```powershell
 npm install
-```
-
-## Development
-
-```powershell
-npm run dev
-```
-
-## Quality Verification
-
-```powershell
 npm run lint
 npm run typecheck
 npm run test
 npm run build
 ```
 
-Production preview server:
+## Database & Migration Commands
+
+Drizzle Kit reads `DATABASE_URL_UNPOOLED` (via `@next/env` from `.env.local` / `.env`), while the Next.js server runtime uses pooled `DATABASE_URL`.
 
 ```powershell
-npm run start
+npm run db:generate
+npm run db:check
+npm run db:migrate
 ```
+
+> **Note:** `npm run db:migrate` applies generated migrations to Neon PostgreSQL and must only be executed after migration review in Phase 04-02B.
 
 ## Environment Variables
 
-Copy `.env.example` when preparing future runtime phases. The Phase 04-01 application foundation builds and runs without live database or authentication credentials.
+Copy `.env.example` to `.env.local` with real values for local development (never commit `.env.local`).
 
-| Variable | Purpose |
-|---|---|
-| `DATABASE_URL` | Pooled Neon PostgreSQL runtime connection string |
-| `DATABASE_URL_UNPOOLED` | Direct Neon PostgreSQL connection string for migrations |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable client key |
-| `CLERK_SECRET_KEY` | Clerk server secret key |
+| Variable | Purpose | Visibility |
+|---|---|---|
+| `DATABASE_URL` | Pooled Neon PostgreSQL runtime connection | Server-only |
+| `DATABASE_URL_UNPOOLED` | Direct Neon PostgreSQL connection for migrations | Server/admin-only |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable client key | Public |
+| `CLERK_SECRET_KEY` | Clerk server secret key | Server-only |
+| `NEXT_PUBLIC_APP_URL` | Canonical application URL | Public |
+| `DEMO_MODE` | Enables explicit demo capabilities (`true` / `false`) | Server-only |
+| `DEMO_ADMIN_CLERK_IDS` | Comma-separated allowlisted demo operator Clerk IDs | Server-only |
 
 ## Synthetic Demonstration Disclosure
 

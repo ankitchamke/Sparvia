@@ -1,70 +1,25 @@
-# Sparvia — Product Requirements Document (Foundation Snapshot)
+# Sparvia — Product Requirements Document
 
-> **Status:** Foundation snapshot pending reconciliation with the complete Phase 01–03 specifications. Detailed requirements, permissions, route contracts, and state transitions are not supplied here and must not be invented.
+> Reconciled against [PHASE-01-PRD.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-01-PRD.md) and [DECISIONS.md](file:///D:/Projects/Sparvia/docs/DECISIONS.md). Application-level administrator permission rules remain pending Phase 04-03 reconciliation.
 
 ## 1. Product Overview
 
-- **Product:** Sparvia
-- **Tagline:** *Find the part. Restart the line.*
-- **Category:** Emergency industrial spare-parts sourcing coordination platform.
-- **Purpose:** Helps manufacturers coordinate urgent component enquiries, obtain fresh supplier confirmations, evaluate technically suitable offers, reserve replacement components, and restore interrupted industrial operations.
-- **Non-Goals:** Sparvia is **not** a marketplace, inventory management system, or e-commerce application.
-- **Signature Innovation:** Progressive Confirmation Cascade (two-wave server-evaluated outreach and escalation).
-- **Supporting Mechanism:** Historical Evidence Memory — provides historical routing evidence only and **must never be represented as confirmed live inventory**.
+- **Product:** Sparvia — *Find the part. Restart the line.*
+- **Category:** Emergency industrial spare-parts sourcing coordination platform (not a marketplace, inventory management system, or e-commerce application).
+- **Signature Innovation:** Progressive Confirmation Cascade (two-wave deterministic supplier outreach and server-evaluated escalation).
+- **Supporting Mechanism:** Historical Evidence Memory — provides historical routing evidence only (90-day priority window; negative responses supersede older positive evidence) and **must never be represented as confirmed live inventory**.
 
-## 2. Operational Response Windows
+## 2. Core Functional Requirements (Reconciled from Phase 01 §8–17)
 
-- **Normal:** 15 minutes
-- **Critical:** 5 minutes
-- **Explicit Demo Mode:** 20 seconds
+- **Business Profiles:** Name, type (`manufacturer | dealer | workshop`), industrial area, city, component capability categories, optional contact details, active status (`PHASE-01-PRD.md` §9).
+- **Emergency Incidents:** Component name, category, quantity, urgency (`normal` for urgent / `critical`), collection/delivery preference (`collection | delivery | either`), `accept_alternatives`, required arrival time, downtime started timestamp, optional hourly downtime estimate (paise), optional machine/production line/description, and nullable manufacturer/part number (`PHASE-01-PRD.md` §10, reconciled in `DECISIONS.md`).
+- **Progressive Confirmation Cascade:** Wave 1 (up to 2 businesses; 15 min normal, 5 min critical, 20 sec demo) and Wave 2 (remaining eligible businesses; 60 min overall window / 3 min demo) (`PHASE-01-PRD.md` §11).
+- **Guest Supplier Responses & Security:** Scoped unguessable links supporting `exact`, `alternative`, or `unavailable` responses; fresh physical stock confirmation, unit price, transport cost, ETA, condition, and offer validity (`PHASE-01-PRD.md` §12). Manual sharing tracks `prepared`, `shared`, `opened`, `responded`, `expired` (`PHASE-01-PRD.md` §13).
+- **Technical Review & Downtime Comparison:** Human compatibility review (`pending | approved | rejected`) and downtime-aware cost comparison \(C = (P \times Q) + L + (H \times T / 60)\) (`PHASE-01-PRD.md` §14–15).
+- **Reservations & Resolution:** Atomic single-active-reservation hold lifecycle (`pending`, `accepted`, `dispatched`, `received`, `declined`, `expired`, `cancelled`) with supplier-agreed collection window; resolution outcomes (`resolved_through_network`, `sourced_externally`, `unresolved`, `cancelled`) kept separate from receipt (`PHASE-01-PRD.md` §16).
 
-All response windows are evaluated authoritatively on the server.
+## 3. Scope Boundaries (`PHASE-01-PRD.md` §5–7)
 
-## 3. Scope Boundaries
-
-### Mandatory P0 Scope
-- Authentication and application authorisation
-- Business network
-- Emergency incident creation
-- Deterministic supplier discovery
-- Progressive two-wave confirmation cascade
-- Secure guest supplier response links
-- Fresh availability confirmations
-- Offer expiry
-- Human technical compatibility review
-- Downtime-aware offer comparison
-- Transactional reservations
-- Receipt and incident resolution
-- Operational event timeline
-- Historical Evidence Memory
-- Isolated demonstration environment
-- Professional and accessible application interface
-
-### Optional or Deferred Scope
-- Automated email notifications
-- Supplier snooze and opt-out
-- Component photographs
-- Advanced analytics
-- CSV imports
-- Additional languages
-- Maps
-- Reservation automation
-
-### Excluded Scope
-- Traditional marketplace
-- Complete inventory management
-- Product catalogue
-- Shopping cart
-- Payment processing
-- AI chatbot
-- OCR
-- Machine learning recommendations
-- Live GPS tracking
-- ERP integrations
-- Blockchain
-- Predictive maintenance
-- Native mobile applications
-
-## 4. Demonstration Context
-
-The demonstration environment uses **five fictional businesses**. No real industrial participants or verified live supplier inventories exist.
+- **Mandatory P0:** Auth & authorisation, business network, emergency incident creation, deterministic discovery, two-wave cascade, secure guest links, fresh confirmations, offer expiry, human technical review, downtime-aware comparison, transactional reservations, receipt/resolution, operational timeline, Historical Evidence Memory, isolated demo environment, accessible UI.
+- **Optional / Deferred (P1):** Automated email notifications, supplier snooze/opt-out, component photographs, advanced analytics, CSV imports, additional languages, maps, reservation automation.
+- **Excluded (P2):** Traditional marketplace, inventory management, product catalogue, shopping cart, payment processing, AI chatbot, OCR, ML recommendations, GPS tracking, ERP integrations, blockchain, predictive maintenance, native mobile apps.

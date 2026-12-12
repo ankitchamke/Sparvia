@@ -1,21 +1,24 @@
-# Sparvia — Demonstration Specification (Foundation Snapshot)
+# Sparvia — Demonstration Specification
 
-> **Status:** Foundation snapshot pending reconciliation with the complete Phase 01–03 specifications.
+> Reconciled against [PHASE-01-PRD.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-01-PRD.md) §18, [PHASE-03-ARCHITECTURE.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-03-ARCHITECTURE.md) §03.16, and [DECISIONS.md](file:///D:/Projects/Sparvia/docs/DECISIONS.md).
 
-## 1. Synthetic Demonstration Disclosure
+## 1. Synthetic Demonstration Network
 
-- Sparvia's demonstration environment models **five fictional businesses**.
-- **No real industrial participants** or **verified live supplier inventories** exist.
-- Deployment target is a **Vercel restricted non-commercial demonstration deployment**.
+All five businesses and historical routing records are fictional; no real industrial participants or verified live supplier inventories exist:
 
-## 2. Demonstration Timing & Mechanics
+- **Aster Engineering** — Engineering manufacturer (requesting factory)
+- **Rivetline Packaging** — Packaging manufacturer (potential supplier)
+- **Axiswell Manufacturing** — Manufacturing unit (slower exact offer)
+- **TorqueBridge Controls** — Component dealer (faster exact offer)
+- **Mechora Works** — Repair workshop (alternative offer)
 
-- **Standard Cascade Response Windows:**
-  - Normal incident: 15 minutes
-  - Critical incident: 5 minutes
-- **Explicit Demo Mode Window:** 20 seconds (server-evaluated to allow live demonstration of the two-wave Progressive Confirmation Cascade without relying on client-side timer authority).
-- **Historical Evidence Memory:** Surfaces historical routing evidence only; the UI and APIs must never represent it as confirmed live supplier stock.
+## 2. Primary Demonstration Scenario
 
-## 3. Brand Assets Note
+- **Component:** Variable Frequency Drive (`SP Industrial`, part number `SP-VFD-075`, quantity `1`)
+- **Urgency:** `critical` (server-evaluated explicit demo response window: **20 seconds**)
+- **Downtime Estimate:** INR 12,000/hour (`1,200,000` paise)
+- **Historical Evidence Memory:** Surfaced strictly as historical routing evidence (90-day lookback) and never represented as confirmed live stock.
 
-Approved Continuity Link logo artwork and favicons live outside the repository in `D:\Projects\Sparvia-Brand-Kit` and are integrated manually by the project owner after Phase 04-01 scaffolding.
+## 3. Isolation Strategy (`PHASE-03-ARCHITECTURE.md` §03.16)
+
+Each authorised demo run uses its own `workspaces.id`. Demo resets archive the previous workspace (`archived_at`) and revoke/expire workspace-scoped tokens rather than truncating shared tables.

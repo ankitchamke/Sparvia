@@ -1,0 +1,53 @@
+# Sparvia — Architecture & Reconciliation Decisions (`DECISIONS.md`)
+
+This document records specification discrepancies and implementation-level database decisions resolved during **Phase 04-02A** under the approved precedence order:
+
+1. Explicit Phase 04-02A instructions and owner decisions
+2. [PHASE-01-PRD.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-01-PRD.md) mandatory product requirements
+3. [PHASE-03-ARCHITECTURE.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-03-ARCHITECTURE.md) technical architecture
+4. [PHASE-02-DESIGN.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-02-DESIGN.md) visual & interaction specification
+5. Earlier Phase 04-01 foundation snapshots
+
+## 1. Administrator Operational Permissions Discrepancy (Deferred to Phase 04-03)
+
+- **Conflict:** `PHASE-01-PRD.md` §8 limits `Administrator` to network directory/participation management and network metrics (excluding incident creation, review, reservation, and resolution). `PHASE-03-ARCHITECTURE.md` §03.7 grants `Business Admin` all `Business Operator` capabilities plus managing permitted business details.
+- **Resolution for Phase 04-02A:** Preserve `operator` and `admin` roles in `business_memberships` (`membership_role` enum). Do not grant unrestricted admin access or implement application-level RBAC here; application-level permission reconciliation is deferred to **Phase 04-03**.
+
+## 2. Incident Urgency & Schema Reconciliations
+
+- **Urgency enum (`normal | critical`):** Reconciles `PHASE-01-PRD.md` §10 (`urgent | critical`) with `PHASE-03-ARCHITECTURE.md` §03.6 (`normal | critical`). Stored value `normal` corresponds to the PRD's 15-minute urgent Wave 1 response window.
+- **Additional `incidents` columns:** Added `component_name` (non-null text), `collection_preference` (`collection | delivery | either`), `accept_alternatives` (boolean, default `true`), and `resolution_outcome` (`resolved_through_network | sourced_externally | unresolved | cancelled`, nullable).
+- **Nullable descriptive & identifier fields:** `machine_name`, `production_line`, and `description` are nullable to reflect `PHASE-01-PRD.md` §10 optionality. `manufacturer`, `part_number`, and `normalised_part_number` remain nullable so unknown identifiers can be persisted without fabricating exact matches.
+- **Lifecycle vs outcome separation:** `incidents.status` tracks lifecycle state independently from `resolution_outcome` and `resolved_at`; receipt (`received`) does not automatically imply production restoration (`resolved`).
+
+## 3. Enquiries, Offers, and Reservations Reconciliations
+
+- **`enquiries.opened_at`:** Nullable `timestamptz` records genuine guest-link inspection separately from `shared_at` and `responded_at`. Opening a link never consumes the guest token.
+- **`offers.withdrawn_at`:** Nullable `timestamptz` records supplier withdrawal separately from `review_status` (`pending | approved | rejected`) and server-time expiry (`valid_until`).
+- **`reservations.collection_window_start` / `collection_window_end`:** Nullable `timestamptz` pair with a `CHECK` constraint enforcing paired nullability and `collection_window_end > collection_window_start`. Future acceptance services (Phase 04-03+) must validate and persist this window when a supplier accepts a hold.
+
+## 4. Numeric Bounds, Types, and Cascade Constraints
+
+- **Money & ETA types:** Money values (`downtime_rate_paise`, `unit_price_paise`, `transport_cost_paise`, `agreed_total_paise`) use PostgreSQL `integer` (`int4`, max `2,147,483,647` paise = ₹21,474,836.47) per `PHASE-03-ARCHITECTURE.md` §03.6, with non-negative `CHECK` constraints. Application validation must enforce this bound. ETA uses non-negative `integer` minutes; quantities use positive `integer` (`> 0`).
+- **Workspace & parent-child composite FKs:** Composite unique keys and composite foreign keys (`ON DELETE restrict`) ensure cross-workspace isolation and parent-child consistency across `enquiries -> cascade_waves`, `offers -> enquiries`, `reservations -> offers`, and `guest_tokens -> enquiries/reservations`.
+- **Active reservation partial unique index:** `reservations_active_incident_uidx` enforces `UNIQUE (incident_id) WHERE status IN ('pending', 'accepted', 'dispatched')`.
+- **Guest token invariants:** `guest_tokens_target_and_purpose_chk` enforces that `enquiry_id` and `reservation_id` are mutually exclusive and match `purpose` (`enquiry_response` vs `reservation_decision`).
+
+## 5. Initial `incident_events` Enumerated Vocabulary
+
+Selected initial `incident_event_type` enum literals in `src/db/enums.ts`:
+`incident_created`, `cascade_started`, `wave_started`, `wave_escalated`, `wave_expired`, `enquiry_prepared`, `enquiry_shared`, `enquiry_opened`, `enquiry_responded`, `enquiry_expired`, `guest_token_issued`, `guest_token_revoked`, `offer_submitted`, `offer_reviewed`, `offer_withdrawn`, `reservation_requested`, `reservation_accepted`, `reservation_declined`, `reservation_expired`, `reservation_dispatched`, `reservation_received`, `reservation_cancelled`, `incident_resolved`, `incident_cancelled`.
+
+## 6. JSONB Validation Boundaries (`src/db/jsonb.ts`)
+
+- `incidents.technical_specs` & `offers.technical_specs`: `TechnicalSpecsSchema` (`Record<string, string | number | boolean>`).
+- `cascade_candidates.routing_reasons`: `RoutingReasonsSchema` (`{ summary, factors: [{ code, detail, weight }] }`).
+- `incident_events.payload`: `IncidentEventPayloadSchema` (`Record<string, unknown>`).
+
+## 7. Demo Identity Unification
+
+Aligned with `PHASE-03-ARCHITECTURE.md` §03.16 (superseding earlier `PB-` naming in `PHASE-01-PRD.md` §18):
+- **Requester:** Aster Engineering
+- **Manufacturer / Part:** SP Industrial / `SP-VFD-075`
+- **Downtime estimate:** INR 12,000/hour (`1,200,000` paise)
+- **Demo response window:** 20 seconds
