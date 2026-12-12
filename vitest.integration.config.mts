@@ -6,6 +6,7 @@ export default defineConfig({
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
     },
+    conditions: ["react-server", "node", "default"],
   },
   test: {
     environment: "node",

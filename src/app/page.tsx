@@ -1,9 +1,14 @@
-import { FoundationStatus } from "@/components/foundation-status";
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
 
-export default function HomePage() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
-      <FoundationStatus />
-    </main>
-  );
+export const dynamic = "force-dynamic";
+
+export default async function RootPage() {
+  const { userId } = await auth();
+
+  if (userId) {
+    redirect("/operations");
+  }
+
+  redirect("/sign-in");
 }

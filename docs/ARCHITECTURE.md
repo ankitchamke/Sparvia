@@ -1,20 +1,20 @@
 # Sparvia — Technical Architecture
 
-> Reconciled against [PHASE-03-ARCHITECTURE.md](./baseline/PHASE-03-ARCHITECTURE.md) and [DECISIONS.md](./DECISIONS.md). Application-level permission policy (Phase 04-03), Clerk integration, and service implementations remain deferred.
+> Reconciled against [PHASE-03-ARCHITECTURE.md](./baseline/PHASE-03-ARCHITECTURE.md) and [DECISIONS.md](./DECISIONS.md). Domain services (cascade, guest links, reservations, Historical Evidence Memory) and full operational UI remain deferred to Phase 05+.
 
 ## 1. Frozen Stack (`PHASE-03-ARCHITECTURE.md` §03.2, §03.5)
 
 - **Runtime & Build:** Node.js 22 LTS (`.node-version`), npm, Next.js App Router (`16.5.1`), React (`19.3.1`), TypeScript (`5.9.3`, `strict: true`).
 - **UI & Validation:** Tailwind CSS v4, Lucide React, Zod (`4.6.7`), selected shadcn/ui components (future phases).
 - **Database:** Neon PostgreSQL (`node-postgres` `pg` pooled runtime via `DATABASE_URL` in `src/db/index.ts`; direct connection via `DATABASE_URL_UNPOOLED` in `drizzle.config.ts`) and Drizzle ORM (`src/db/schema.ts`).
-- **Authentication (Deferred):** Clerk (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`).
+- **Authentication & Authorisation:** Clerk (`@clerk/nextjs`, `ClerkProvider`, `src/proxy.ts`, catch-all `/sign-in`, server-side `auth()`), with Neon `business_memberships` and `workspaces` as the authoritative source of application permissions (`src/server/auth/`). No Clerk Organizations.
 - **Testing & Hosting:** Vitest (unit), minimal Playwright tests (future phase), Vercel restricted non-commercial demonstration deployment.
 - **Excluded:** Supabase, Redis, AI APIs, separate backend deployments, background workers, paid schedulers, automated notification services, unnecessary client-side state libraries.
 
 ## 2. Repository Organisation
 
-- **Active Directories:** `src/app/`, `src/components/`, `src/db/` (`enums.ts`, `jsonb.ts`, `schema.ts`, `index.ts`), `src/lib/` (`foundation.ts`, `env.ts`), `drizzle/`, `docs/`, `tests/unit/`, `public/`.
-- **Reserved Future Directories:** `src/components/ui/`, `src/features/`, `src/server/auth/`, `src/server/services/`, `tests/integration/`, `tests/e2e/`.
+- **Active Directories:** `src/app/`, `src/components/`, `src/db/` (`enums.ts`, `jsonb.ts`, `schema.ts`, `index.ts`), `src/lib/` (`foundation.ts`, `env.ts`), `src/server/auth/` (`errors.ts`, `permissions.ts`, `session.ts`, `workspace.ts`, `demo-provisioning.ts`), `src/proxy.ts`, `drizzle/`, `docs/`, `tests/unit/`, `tests/integration/`, `public/`.
+- **Reserved Future Directories:** `src/components/ui/`, `src/features/`, `src/server/services/`, `tests/e2e/`.
 
 ## 3. Implemented Twelve-Table Schema (`src/db/schema.ts`)
 
@@ -37,4 +37,14 @@
 - Parent-child consistency enforced across `enquiries -> cascade_waves`, `offers -> enquiries`, `reservations -> offers`, and `guest_tokens -> enquiries/reservations`.
 - Financial values stored as non-negative `integer` paise (32-bit signed limit: `2,147,483,647` paise / ₹21,474,836.47); ETA stored as non-negative `integer` minutes.
 - Migration workflow: `npm run db:generate` generates PostgreSQL migrations into `drizzle/`; `npm run db:check` validates snapshots; `npm run db:migrate` applies migrations using `DATABASE_URL_UNPOOLED` (applied and verified in Phase 04-02B; `drizzle/0000_curious_maddog.sql`).
-- Verification boundary: PostgreSQL structural integrity, composite workspace/parent-child foreign keys, unique constraints, partial active-reservation index, guest-token check constraints, and numeric/temporal check constraints are verified against Neon via `npm run test:integration` (`tests/integration/db-integrity.test.ts`). Application-level RBAC, Clerk authentication, guest token issuance/consumption, cascade escalation, offer freshness/approval enforcement, and concurrent reservation locking remain future Phase 04-03+ domain service responsibilities.
+- Verification boundary: PostgreSQL structural integrity, composite workspace/parent-child foreign keys, unique constraints, partial active-reservation index, guest-token check constraints, and numeric/temporal check constraints are verified against Neon via `npm run test:integration` (`tests/integration/db-integrity.test.ts` and `tests/integration/auth-isolation.test.ts`), guarded by `assertSafeIntegrationDatabaseEnv` (`INTEGRATION_TEST_DATABASE_HOST`). Composite foreign keys protect relational integrity, **not** read authorisation — every read and mutation enforces server-side authentication, workspace membership, active business/unarchived workspace filtering, and business-scoped resource checks in `src/server/auth/`.
+
+## 5. Authentication, Route Boundaries & Demo Provisioning (`Phase 04-03`)
+
+- **Route Protection (`src/proxy.ts` + server-side checks):**
+  - Public: `/sign-in(.*)`, `/guest(.*)`, `/api/guest(.*)` (future scoped guest token routes, currently unimplemented), and static assets.
+  - Root `/`: dynamic server redirect (`/operations` when authenticated, `/sign-in` when unauthenticated).
+  - Protected: `/operations`, `/incidents(.*)`, `/network(.*)`, `/evidence`, `/demo`, `/api/*` (except `/api/guest/*`), and any unknown application route (`401` JSON for unauthenticated `/api/*`, redirect to `/sign-in` for pages).
+- **Minimal Demo Provisioning (`POST /api/demo/initialise`):**
+  - Requires same-origin request check, verified Clerk `auth().userId`, `DEMO_MODE === "true"`, and `userId` in `DEMO_ADMIN_CLERK_IDS` (empty allowlist denies all).
+  - Uses a PostgreSQL transaction with `pg_advisory_xact_lock(hashtext('sparvia_demo_init'), hashtext(userId))` to idempotently create or reuse one isolated demo `workspaces` row, one `Aster Engineering` business, and one `operator` membership (`201` created, `200` existing, `409` if duplicate active demo workspaces exist). Does not implement `/api/demo/reset` or full 5-business seeding.

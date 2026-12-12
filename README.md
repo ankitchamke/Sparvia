@@ -8,10 +8,10 @@ It is **not** a marketplace, inventory management system, or e-commerce applicat
 
 ## Current Implementation Status
 
-- **Current Phase:** Phase 04-02B — Database Migration and Integrity Verification (initial migration applied and verified on the Neon development branch)
+- **Current Phase:** Phase 04-03 — Authentication, Authorisation and Workspace Isolation
 - **Active Branch:** `phase/04-foundation` (Git operations managed manually by the project owner)
-- **Implemented:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations tokens, reconciled specifications (`docs/`), Zod environment validation, pooled `node-postgres` + Drizzle ORM runtime (`src/db/index.ts`), 12-table PostgreSQL schema (`src/db/schema.ts`), initial SQL migration (`drizzle/0000_curious_maddog.sql`) applied to Neon, and PostgreSQL integrity integration suite (`tests/integration/`).
-- **Not Yet Implemented:** Clerk authentication, RBAC, domain services, Progressive Confirmation Cascade, Historical Evidence Memory queries, and operational UI.
+- **Implemented:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations tokens, reconciled specifications (`docs/`), Clerk authentication (`src/proxy.ts`, `/sign-in`, protected `/operations` verification shell), server-side RBAC and workspace isolation (`src/server/auth/`), idempotent demo provisioning (`POST /api/demo/initialise`), pooled `node-postgres` + Drizzle ORM 12-table schema, and unit + PostgreSQL integration test suites.
+- **Not Yet Implemented:** Full 5-business demo seeding/reset, domain services (Progressive Confirmation Cascade, guest response links, transactional reservations, Historical Evidence Memory), and operational UI screens.
 
 ## Runtime Requirements
 
@@ -39,7 +39,7 @@ npm run db:migrate
 npm run test:integration
 ```
 
-> **Note:** `npm run db:migrate` applies generated migrations to Neon PostgreSQL via `DATABASE_URL_UNPOOLED`. `npm run test` executes offline deterministic unit tests only; `npm run test:integration` executes rollback-isolated PostgreSQL integrity tests against the configured development Neon branch.
+> **Note:** `npm run db:migrate` applies generated migrations to Neon PostgreSQL via `DATABASE_URL_UNPOOLED`. `npm run test` executes offline deterministic unit tests only; `npm run test:integration` executes rollback-isolated PostgreSQL integrity and workspace-isolation tests against the configured development Neon branch and refuses to run unless `INTEGRATION_TEST_DATABASE_HOST` matches `DATABASE_URL_UNPOOLED` (owner-configured for the development branch).
 
 ## Environment Variables
 
@@ -49,9 +49,12 @@ Copy `.env.example` to `.env.local` with real values for local development (neve
 |---|---|---|
 | `DATABASE_URL` | Pooled Neon PostgreSQL runtime connection | Server-only |
 | `DATABASE_URL_UNPOOLED` | Direct Neon PostgreSQL connection for migrations | Server/admin-only |
+| `INTEGRATION_TEST_DATABASE_HOST` | Expected direct Neon development hostname for integration tests | Server/test-only |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable client key | Public |
 | `CLERK_SECRET_KEY` | Clerk server secret key | Server-only |
 | `NEXT_PUBLIC_APP_URL` | Canonical application URL | Public |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | Clerk sign-in route (`/sign-in`) | Public |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` | Post-sign-in fallback route (`/operations`) | Public |
 | `DEMO_MODE` | Enables explicit demo capabilities (`true` / `false`) | Server-only |
 | `DEMO_ADMIN_CLERK_IDS` | Comma-separated allowlisted demo operator Clerk IDs | Server-only |
 

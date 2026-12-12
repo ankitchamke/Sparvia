@@ -1,6 +1,6 @@
 # Sparvia — Design Specification
 
-> Reconciled against [PHASE-02-DESIGN.md](file:///D:/Projects/Sparvia/docs/baseline/PHASE-02-DESIGN.md). Operational UI screens remain deferred to later Phase 04 tasks.
+> Reconciled against [PHASE-02-DESIGN.md](./baseline/PHASE-02-DESIGN.md). Operational UI screens remain deferred beyond Phase 04-03.
 
 ## 1. Design System: Precision Operations (`PHASE-02-DESIGN.md` §02.4)
 
@@ -18,6 +18,11 @@
 - **Approved Identity:** Continuity Link (outlined Inter Display SemiBold wordmark).
 - **Asset Location:** `D:\Projects\Sparvia-Brand-Kit`; approved favicons and SVGs are integrated manually by the project owner. Never regenerate or substitute logo artwork.
 
-## 3. Planned Screens (Deferred Beyond Phase 04-02A)
+## 3. Authentication & Verification Screens (Phase 04-03)
+
+- **Sign-In (`src/app/sign-in/[[...sign-in]]/page.tsx`):** Two-region desktop composition pairing a Deep Petroleum (`#102B2B`) brand panel (approved white wordmark `/brand/sparvia-logo-white.svg`, subtle continuity linework motif, product tagline) with a light Canvas (`#F5F6F3`) authentication panel hosting Clerk `<SignIn />` harmonised via supported Clerk `appearance` variables/elements (Geist Sans, Signal Teal `#166B60` primary actions, `#DCE3DF` borders, public sign-up footer hidden). Collapses cleanly to a compact single-column layout on mobile/tablet with `/brand/sparvia-logo-primary.svg`.
+- **Protected Operations Verification (`src/app/operations/page.tsx`):** Minimal authenticated verification shell confirming Clerk session identity, displaying authorised workspace/business/role context (or membership-required / conflict state), labelling synthetic demo mode (`SIGNAL AMBER`), exposing `Initialise Demo Workspace` only to allowlisted demo owners without an active workspace, and providing Clerk `<SignOutButton />`.
+
+## 4. Planned Screens (Deferred Beyond Phase 04-03)
 
 - Operations Dashboard (`PHASE-02-DESIGN.md` §02.7), Create Emergency Request (§02.8), Incident Workspace (§02.9), Progressive Confirmation Cascade (§02.10), Technical Review & Comparison (§02.11–02.12), Reservation & Fulfilment (§02.13), and mobile-first Guest Supplier Experience (§02.14).

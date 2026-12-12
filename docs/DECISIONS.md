@@ -8,10 +8,19 @@ This document records specification discrepancies and implementation-level datab
 4. [PHASE-02-DESIGN.md](./baseline/PHASE-02-DESIGN.md) visual & interaction specification
 5. Earlier Phase 04-01 foundation snapshots
 
-## 1. Administrator Operational Permissions Discrepancy (Deferred to Phase 04-03)
+## 1. Administrator Operational Permissions (Reconciled in Phase 04-03)
 
 - **Conflict:** `PHASE-01-PRD.md` §8 limits `Administrator` to network directory/participation management and network metrics (excluding incident creation, review, reservation, and resolution). `PHASE-03-ARCHITECTURE.md` §03.7 grants `Business Admin` all `Business Operator` capabilities plus managing permitted business details.
-- **Resolution for Phase 04-02A:** Preserve `operator` and `admin` roles in `business_memberships` (`membership_role` enum). Do not grant unrestricted admin access or implement application-level RBAC here; application-level permission reconciliation is deferred to **Phase 04-03**.
+- **Resolution (Phase 04-03):** Enforced in `src/server/auth/permissions.ts`:
+  - **Operator (`operator`):** `incidents:view_own`, `incidents:create`, `enquiries:discover_dispatch`, `offers:review`, `offers:compare`, `reservations:request`, `fulfilment:record_receipt`, `incidents:resolve`.
+  - **Administrator (`admin`):** `businesses:manage_directory`, `network:manage_participation`, `network:view_metrics`. Administrators do **not** inherit requester operational permissions or access to private competing offers / downtime estimates, and are strictly scoped to their authorised workspace.
+  - **Guest supplier:** No Clerk account; future scoped token access only.
+  - **Workspace owner (`workspaces.owner_clerk_id`):** Separate from membership role; authorises demo initialisation and future demo reset for that owner's own demo workspace only, never granting cross-workspace access.
+  - Unknown roles or permissions fail closed.
+
+## 8. Integration-Test Database Host Safeguard (Phase 04-03)
+
+- `assertSafeIntegrationDatabaseEnv` in `src/lib/env.ts` requires an explicit `INTEGRATION_TEST_DATABASE_HOST`, refuses hosted Vercel/production runtimes, verifies `DATABASE_URL_UNPOOLED` matches `INTEGRATION_TEST_DATABASE_HOST`, verifies `DATABASE_URL` uses `-pooler.` on the same Neon endpoint base, and verifies both share the same database path. The project owner configures `INTEGRATION_TEST_DATABASE_HOST` to the active Neon development branch hostname.
 
 ## 2. Incident Urgency & Schema Reconciliations
 

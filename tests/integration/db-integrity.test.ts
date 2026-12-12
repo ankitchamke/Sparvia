@@ -19,6 +19,7 @@ import {
   reservations,
   workspaces,
 } from "@/db/schema";
+import { assertSafeIntegrationDatabaseEnv } from "@/lib/env";
 
 if (existsSync(".env.local")) {
   process.loadEnvFile(".env.local");
@@ -29,38 +30,7 @@ type TestDb = NodePgDatabase<typeof schema>;
 let pool: Pool;
 
 function assertSafeDevDatabaseTarget(): string {
-  if (
-    process.env.VERCEL_ENV === "production" ||
-    process.env.NODE_ENV === "production"
-  ) {
-    throw new Error(
-      "Refusing to run database integration tests in production environment.",
-    );
-  }
-
-  const pooledRaw = process.env.DATABASE_URL?.trim();
-  const directRaw = process.env.DATABASE_URL_UNPOOLED?.trim();
-  if (!pooledRaw || !directRaw) {
-    throw new Error(
-      "Missing DATABASE_URL or DATABASE_URL_UNPOOLED for integration tests.",
-    );
-  }
-
-  const pooledUrl = new URL(pooledRaw);
-  const directUrl = new URL(directRaw);
-
-  if (
-    !pooledUrl.hostname.includes("-pooler.") ||
-    directUrl.hostname.includes("-pooler.") ||
-    pooledUrl.hostname.replace("-pooler.", ".") !== directUrl.hostname ||
-    pooledUrl.pathname !== directUrl.pathname
-  ) {
-    throw new Error(
-      "DATABASE_URL and DATABASE_URL_UNPOOLED must target the same Neon development branch.",
-    );
-  }
-
-  return pooledRaw;
+  return assertSafeIntegrationDatabaseEnv(process.env).pooledConnectionString;
 }
 
 async function withRollbackTx<T>(

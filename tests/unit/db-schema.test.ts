@@ -48,12 +48,15 @@ describe("Environment configuration validation", () => {
       DATABASE_URL: undefined,
       DATABASE_URL_UNPOOLED: undefined,
       CLERK_SECRET_KEY: undefined,
-      DEMO_MODE: "true",
-      DEMO_ADMIN_CLERK_IDS: undefined,
+      DEMO_MODE: true,
+      DEMO_ADMIN_CLERK_IDS: [],
+      INTEGRATION_TEST_DATABASE_HOST: undefined,
     });
     expect(parsePublicEnv({})).toEqual({
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: undefined,
       NEXT_PUBLIC_APP_URL: undefined,
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: undefined,
+      NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: undefined,
     });
   });
 });
