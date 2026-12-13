@@ -58,24 +58,38 @@ export default async function DemoControlsPage() {
             </PanelHeader>
             <PanelContent className="space-y-4">
               {ctx.membership ? (
-                <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-                  <div className="rounded-lg border border-border bg-canvas px-4 py-3">
-                    <dt className="font-mono text-xs text-text-secondary">
-                      Demo Workspace
-                    </dt>
-                    <dd className="mt-1 font-medium text-text-primary">
-                      {ctx.membership.workspaceName}
-                    </dd>
+                <div className="space-y-4">
+                  <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                    <div className="rounded-lg border border-border bg-canvas px-4 py-3">
+                      <dt className="font-mono text-xs text-text-secondary">
+                        Demo Workspace
+                      </dt>
+                      <dd className="mt-1 font-medium text-text-primary">
+                        {ctx.membership.workspaceName}
+                      </dd>
+                    </div>
+                    <div className="rounded-lg border border-border bg-canvas px-4 py-3">
+                      <dt className="font-mono text-xs text-text-secondary">
+                        Requesting Business
+                      </dt>
+                      <dd className="mt-1 font-medium text-text-primary">
+                        {ctx.membership.businessName}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                    <p className="text-xs text-text-secondary">
+                      Synchronise the five fictional Nagpur demonstration
+                      businesses and their recorded component capabilities
+                      inside this isolated workspace. These synthetic profiles
+                      do not represent live company data.
+                    </p>
+                    <DemoInitialiseButton
+                      label="Sync Nagpur Demo Network"
+                      submittingLabel="Syncing Nagpur Demo Network..."
+                    />
                   </div>
-                  <div className="rounded-lg border border-border bg-canvas px-4 py-3">
-                    <dt className="font-mono text-xs text-text-secondary">
-                      Requesting Business
-                    </dt>
-                    <dd className="mt-1 font-medium text-text-primary">
-                      {ctx.membership.businessName}
-                    </dd>
-                  </div>
-                </dl>
+                </div>
               ) : (
                 <div className="space-y-3">
                   <p className="text-sm text-text-secondary">

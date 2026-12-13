@@ -4,7 +4,15 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-export function DemoInitialiseButton() {
+export interface DemoInitialiseButtonProps {
+  label?: string;
+  submittingLabel?: string;
+}
+
+export function DemoInitialiseButton({
+  label = "Initialise Demo Workspace",
+  submittingLabel = "Initialising Demo Workspace...",
+}: DemoInitialiseButtonProps = {}) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -46,9 +54,7 @@ export function DemoInitialiseButton() {
         onClick={handleInitialise}
         disabled={isSubmitting}
       >
-        {isSubmitting
-          ? "Initialising Demo Workspace..."
-          : "Initialise Demo Workspace"}
+        {isSubmitting ? submittingLabel : label}
       </Button>
 
       {errorMessage ? (

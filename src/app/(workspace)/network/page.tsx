@@ -1,37 +1,55 @@
-import { Building2 } from "lucide-react";
+import { NetworkDirectoryTable } from "@/components/network/network-directory-table";
+import { NetworkFilters } from "@/components/network/network-filters";
 import { WorkspaceAccessGuard } from "@/components/shell/workspace-access-guard";
-import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { getWorkspaceShellContext } from "@/server/auth/shell-context";
+import { getBusinessNetworkDirectory } from "@/server/services/business-network";
 
 export const dynamic = "force-dynamic";
 
-export default async function BusinessNetworkPage() {
-  const ctx = await getWorkspaceShellContext();
+export default async function BusinessNetworkPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [ctx, resolvedParams] = await Promise.all([
+    getWorkspaceShellContext(),
+    searchParams,
+  ]);
+
+  if (ctx.contextConflict || !ctx.membership) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Business Network"
+          description="Explore participating businesses and their component capabilities."
+        />
+        <WorkspaceAccessGuard context={ctx}>
+          {() => null}
+        </WorkspaceAccessGuard>
+      </div>
+    );
+  }
+
+  const directory = await getBusinessNetworkDirectory(
+    ctx.membership,
+    resolvedParams,
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Workspace"
         title="Business Network"
-        description="Participating manufacturers, dealers, and repair workshops with component capability profiles inside your workspace."
+        description="Explore participating businesses and their component capabilities."
       />
 
-      <WorkspaceAccessGuard context={ctx}>
-        {(membership) => (
-          <EmptyState
-            icon={<Building2 className="h-5 w-5" />}
-            badge={
-              <StatusBadge variant="neutral">
-                Scheduled · Phase 05
-              </StatusBadge>
-            }
-            title="Business Network Directory Not Yet Connected"
-            description={`Directory listing and capability profile views for workspace "${membership.workspaceName}" are scheduled for subsequent Phase 05 tasks. Live supplier inventory quantities are intentionally excluded.`}
-          />
-        )}
-      </WorkspaceAccessGuard>
+      <NetworkFilters
+        key={`${directory.filters.q}|${directory.filters.businessType}|${directory.filters.category}`}
+        filters={directory.filters}
+        availableCategories={directory.availableCategories}
+      />
+
+      <NetworkDirectoryTable directory={directory} />
     </div>
   );
 }

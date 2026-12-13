@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import * as schema from "@/db/schema";
 import {
+  businessCapabilities,
   businesses,
   businessMemberships,
   incidents,
@@ -290,7 +291,7 @@ describe("Workspace isolation and demo provisioning integration", () => {
       const r3 = await provisionInitialDemoWorkspace(ownerClerkId, db, env);
       expect(r3.status).toBe("existing");
       expect(r3.workspace.id).toBe(createdWorkspaceId);
-      expect(r3.business.name).toBe("Aster Engineering");
+      expect(r3.business.name).toBe("Vidarbha Precision Engineering");
       expect(r3.membership.role).toBe("operator");
 
       const matchingWorkspaces = await db
@@ -298,8 +299,23 @@ describe("Workspace isolation and demo provisioning integration", () => {
         .from(workspaces)
         .where(eq(workspaces.ownerClerkId, ownerClerkId));
       expect(matchingWorkspaces).toHaveLength(1);
+
+      const provisionedBusinesses = await db
+        .select()
+        .from(businesses)
+        .where(eq(businesses.workspaceId, createdWorkspaceId));
+      expect(provisionedBusinesses.map((b) => b.name).sort()).toEqual([
+        "Axiswell Industrial Components",
+        "Central India Packaging Works",
+        "Mechora Industrial Services",
+        "Orange City Automation & Controls",
+        "Vidarbha Precision Engineering",
+      ]);
     } finally {
       if (createdWorkspaceId) {
+        await db
+          .delete(businessCapabilities)
+          .where(eq(businessCapabilities.workspaceId, createdWorkspaceId));
         await db
           .delete(businessMemberships)
           .where(eq(businessMemberships.workspaceId, createdWorkspaceId));

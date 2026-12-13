@@ -46,8 +46,10 @@ Implemented minimal reusable primitives in Task 05-01:
 
 - **Sign-In (`src/app/sign-in/[[...sign-in]]/page.tsx`, `src/components/sign-in-panel.tsx`):** Preserved two-region desktop composition with Deep Petroleum brand panel and Canvas authentication panel hosting `SignInPanel` (`<ClerkLoading>`, `<ClerkLoaded>`, `<ClerkFailed>`).
 - **Operations Dashboard (`src/app/(workspace)/operations/page.tsx`, `src/components/operations/`):** Replaces the Phase 04 verification screen for authorised operators with a five-section Precision Operations layout: `PageHeader` (`Operations` + conditional `New incident` action to `/incidents/new`), 4-segment `SummaryStrip`, `ActionRequiredQueue`, `ActiveIncidentsTable` (desktop table + mobile card list; `Rate unavailable` when `downtimeRatePaise` is null), and chronological `RecentActivityList`, backed by dashboard-shaped `loading.tsx` skeletons. Administrators receive `AdminOperationsView` scoped to `/network`; unassigned/conflict states preserve `WorkspaceAccessGuard`.
+- **Business Network (`src/app/(workspace)/network/page.tsx`, `src/app/(workspace)/network/[id]/page.tsx`, `src/components/network/`):**
+  - Directory (`/network`): `PageHeader` (`Business Network`), URL-backed search/filter bar (`NetworkFilters`: name/location search, business type, capability category, Reset), `NetworkDirectoryTable` (desktop table + mobile card stack, `"Your business"` badge, up to 3 capability pills with overflow count, `"Capabilities only · Stock unknown"` disclosure, and server-side pagination), and route `loading.tsx` skeleton.
+  - Business Profile (`/network/[id]`): `TopBarConfig` breadcrumb, `PageHeader` with type/location/current-business badges, two-column desktop layout displaying all recorded component capabilities alongside an explicit `"Current availability: Unknown"` sourcing disclosure and a plain-text `Business Information` panel (`"Not provided"` for absent contact fields), plus safe unavailable state for invalid or inaccessible IDs.
 
-## 6. Planned Operational Screens (Deferred Beyond Task 05-02)
+## 6. Planned Operational Screens (Deferred Beyond Task 05-03)
 
-- Business directory & capability management (§02.6 — Task 05-03)
 - Create Emergency Request (§02.8 — Task 05-04), Incident Workspace (§02.9), Progressive Confirmation Cascade (§02.10), Technical Review & Comparison (§02.11–02.12), Reservation & Fulfilment (§02.13), Historical Evidence Memory (§02.15), and mobile-first Guest Supplier Experience (§02.14).

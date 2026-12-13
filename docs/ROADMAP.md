@@ -18,8 +18,10 @@
 ## Phase 05 — Operational Workspace & Sourcing Workflows (In Progress)
 
 - **Task 05-01 & 05-01A — Design System, Premium Application Shell & DB Connectivity Recovery:** Approved (Precision Operations tokens, `src/components/ui/` primitives, `WorkspaceShell`, `SidebarNav`, `60px` top bar, responsive `216px`/`64px`/mobile `<dialog>` sheet navigation, root error boundary, connection-string TLS guard, and accurate demo workspace identification).
-- **Task 05-02 — Operations Dashboard:** Implemented (database-backed summary strip, deterministic Action Required queue, Active Incidents table, Recent Activity feed, role-scoped `admin` view, and dashboard-shaped loading skeleton; pending human review).
-- **Task 05-03 — Business Network:** Pending.
+- **Task 05-02 & 05-02A — Operations Dashboard:** Approved (database-backed summary strip, deterministic Action Required queue, Active Incidents table, Recent Activity feed, role-scoped `admin` view, visual/copy refinements, and queue limit fix).
+- **Task 05-03 & 05-03A — Business Network & Nagpur Demo Localisation:** Implemented (`/network` searchable/filterable paginated directory, `/network/[id]` business profile & capability boundary view, Nagpur-localised fictional five-business demo catalogue, and safe UUID-preserving in-place reconciliation via `Sync Nagpur Demo Network`).
+- **Task 05-04 — Emergency Request Creation:** Pending.
+- **Deferred Phase 05-06 Verification Item:** Ensure the Operations Dashboard Action Required intermediate potentially-actionable candidate limit cannot exclude genuinely actionable incidents after final classification.
 - **Remaining P0 Phase 05 Deliverables (Pending):**
   - Full five-business demonstration network seeding & `/api/demo/reset`
   - Business directory & capability management
