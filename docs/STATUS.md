@@ -1,11 +1,44 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 05 — Task 05-06 (Final Integration, Hydration Recovery & Phase Verification)
-- **Phase Status:** Phase 05 implementation complete (pending final human authenticated verification & sign-off before Phase 06; not merged)
-- **Active Branch:** Manually managed by the project owner
+- **Current Phase:** Phase 06 — Task 06-01 & Task 06-01A (Deterministic Supplier Discovery & Bounded Policy Reconciliation)
+- **Phase Status:** Task 06-01 and Task 06-01A implemented and awaiting final owner review (Phase 05 completed and merged into `main`; Task 06-02+ not started)
+- **Active Branch:** Phase 06 implementation branch (manually managed by the project owner)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
 
-## Task 05-06 Summary (Integration, Hydration Investigation & Verification)
+## Task 06-01 & 06-01A Summary (Deterministic Supplier Discovery & Policy Reconciliation)
+
+- **Implementation Scope ([src/lib/supplier-discovery.ts](file:///d:/Projects/Sparvia/src/lib/supplier-discovery.ts), [src/server/services/supplier-discovery.ts](file:///d:/Projects/Sparvia/src/server/services/supplier-discovery.ts)):**
+  - Read-only, deterministic supplier discovery, scoring, explanation, and wave-preview service (`discoverSuppliersForIncident`, `discoverSuppliersForAuthenticatedUser`, `rankSuppliers`).
+  - Produces zero side effects: never writes `cascade_candidates`, `cascade_waves`, `enquiries`, `guest_tokens`, or `incident_events`, and never alters incident status or `SP-W763A7`.
+  - No `POST /api/incidents/[id]/discover` or temporary mutation endpoint introduced (`POST /api/incidents/[id]/discover` deferred beyond Task 06-01).
+- **Actual Ranking & Eligibility Rules:**
+  - Candidate must belong to `ctx.workspaceId`, have `businesses.active = true`, differ from `requestingBusinessId`, and hold either a matching normalised component category capability (`business_capabilities`) or qualifying historical sourcing evidence. Location alone never establishes eligibility.
+  - Approved weights (capped at `100`, single contribution per signal): exact historical part-number evidence within `90` days (`40`), matching component category (`30`), previous successful category fulfilment (`15`), same industrial area (`15`).
+  - Deterministic tie-breaking: `score DESC`, then `supplierBusinessId ASC` (locale-independent code-unit ordering matching PostgreSQL UUID ordering).
+  - Proposed wave assignment: Wave 1 = top `2` ranked suppliers; Wave 2 = all remaining eligible suppliers (`rank >= 3`, reconciled with `docs/PRD.md` §2 without a 4-supplier limit or empty waves).
+- **Final Owner-Approved Historical Evidence & Location Semantics:**
+  - **90-day exact part evidence (`40` pts):** Requires non-empty normalised requested `manufacturer` AND non-empty normalised historical `actual_manufacturer` (`normaliseManufacturer` trims, collapses internal whitespace, lowercases), matching non-null canonical `normalisePartNumber` values, `offers.confirmedAt` within `[evaluatedAt - 90d, evaluatedAt]`, `physicalStockConfirmed = true`, `withdrawnAt IS NULL`, `reviewStatus !== 'rejected'`, `enquiries.status = 'responded'`, and `enquiries.responseKind !== 'unavailable'`. Null/blank requested or historical manufacturers contribute `0` exact-part points while remaining discoverable via category capability or historical fulfilment. Newer `unavailable` enquiries (`respondedAt >= confirmedAt`) or withdrawn offers (`withdrawnAt >= confirmedAt`) supersede positive confirmations strictly for the matching supplier, normalised manufacturer, and canonical part number.
+  - **Successful category fulfilment (`15` pts):** Requires `reservations.status = 'received'`, `offers.reviewStatus = 'approved'`, `offers.physicalStockConfirmed = true`, `offers.withdrawnAt IS NULL`, matching normalised `incidents.category`, and `incidents.status = 'received'` or `(incidents.status = 'resolved' AND incidents.resolutionOutcome = 'resolved_through_network')` (`receivedAt ?? resolvedAt ?? requestedAt <= evaluatedAt`). Never inferred from offer approval or reservation acceptance/dispatch alone; no 90-day cutoff applies.
+  - **Location matching (`15` pts):** Retained exact normalised `(industrialArea, city)` equality without a nearby-area configuration system (`nearbyAreasConfigured: false`); `Hingna MIDC` and `Butibori MIDC` remain distinct (`0` proximity points across areas).
+- **Security Boundaries:**
+  - `discoverSuppliersForAuthenticatedUser` enforces `requireAuthenticatedUserId()` -> `requireAuthorisedContext()`.
+  - `discoverSuppliersForIncident` enforces `assertPermission(ctx.role, "enquiries:discover_dispatch")`, `requireWorkspaceScopedIncident(ctx, incidentId, db)`, active requesting business + unarchived workspace verification, and composite `workspaceId` scoping on every query and join.
+- **Demonstration Network Check (`SP-W763A7`, read-only) & Revised [DEMO.md](file:///d:/Projects/Sparvia/docs/DEMO.md):**
+  - `Vidarbha Precision Engineering` (`Hingna MIDC`) excluded as requesting business (`0` historical records in workspace).
+  - Wave 1 (`45` pts each: `category_capability` 30 + `same_industrial_area` 15): Rank 1 `Orange City Automation & Controls` (`0c0e969c-8468-4404-a00a-3da60e237e0f`), Rank 2 `Axiswell Industrial Components` (`ff4b9194-7a43-4515-8ede-f97aed6f8649`).
+  - Wave 2 (`30` pts each: `category_capability` 30): Rank 3 `Mechora Industrial Services` (`3db24605-54ca-4626-b8af-83d79ac72292`), Rank 4 `Central India Packaging Works` (`fb54c6d3-3558-4e88-ac0e-d916f8f052a6`).
+  - [DEMO.md](file:///d:/Projects/Sparvia/docs/DEMO.md) aligned with deterministic Wave 1 (`Orange City`: unavailable, `Axiswell`: ₹800 / 90m exact) and Wave 2 (`Mechora`: alternative, `Central India`: ₹1,200 / 25m exact) planned manual demo roles.
+- **Verification Results:**
+  - `npm run db:check`, `npx next typegen`, `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build` — passed.
+  - `npm run test` — **82/82** offline unit tests passed across 12 files (including `supplier-discovery.test.ts`: 8).
+  - `npm run test:integration` — **28/28** Neon PostgreSQL integration tests passed across 7 files inside rollback transactions (including `supplier-discovery.test.ts`: 4).
+  - `npm run test:e2e` (Playwright) — **not run** (backend-only Task 06-01 / 06-01A; no routes, pages, or UI components modified).
+- **Deferred Beyond Task 06-01:**
+  - Cascade snapshot persistence (`cascade_candidates`), Wave 1 / Wave 2 initiation (`cascade_waves`, `enquiries`), guest tokens/routes (`/guest/[token]`, `/api/guest/*`), offer technical review, downtime-aware comparison, transactional reservations, fulfilment, incident resolution, Historical Evidence Memory UI (`/evidence`), and `/api/demo/reset`.
+
+## Prior Phase 05 Milestone History (Completed & Merged)
+
+### Task 05-06 Summary (Integration, Hydration Investigation & Verification)
 
 - **Mobile Hydration Warning Investigation (`<dialog id="mobile-nav-drawer">`):**
   - Source audit and React SSR `renderToString` tests ([tests/unit/sheet-hydration.test.ts](file:///d:/Projects/Sparvia/tests/unit/sheet-hydration.test.ts)) confirmed [Sheet](file:///d:/Projects/Sparvia/src/components/ui/sheet.tsx) and [WorkspaceShell](file:///d:/Projects/Sparvia/src/components/shell/workspace-shell.tsx) render zero inline `style` attributes and zero `visualViewport` mutations.

@@ -15,19 +15,20 @@
 - **Phase 04-03:** Clerk authentication (`src/proxy.ts`, `/sign-in`, protected `/operations` verification shell), server-side RBAC (`src/server/auth/`), workspace isolation, and advisory-locked idempotent demo workspace provisioning.
 - **Phase 04-04:** Final foundation audit, `<ClerkLoading>`/`<ClerkFailed>` sign-in skeleton and UI polish, same-origin hardening, and minimal Playwright E2E foundation (`tests/e2e/`).
 
-## Phase 05 — Operational Workspace & Sourcing Workflows (In Progress)
+## Completed Phase 05 — Operational Workspace & Sourcing Workflows (Merged to `main`)
 
 - **Task 05-01 & 05-01A — Design System, Premium Application Shell & DB Connectivity Recovery:** Approved (Precision Operations tokens, `src/components/ui/` primitives, `WorkspaceShell`, `SidebarNav`, `60px` top bar, responsive `216px`/`64px`/mobile `<dialog>` sheet navigation, root error boundary, connection-string TLS guard, and accurate demo workspace identification).
 - **Task 05-02 & 05-02A — Operations Dashboard:** Approved (database-backed summary strip, deterministic Action Required queue, Active Incidents table, Recent Activity feed, role-scoped `admin` view, visual/copy refinements, and queue limit fix).
 - **Task 05-03 & 05-03A — Business Network & Nagpur Demo Localisation:** Approved (`/network` searchable/filterable paginated directory, `/network/[id]` business profile & capability boundary view, Nagpur-localised fictional five-business demo catalogue, and safe UUID-preserving in-place reconciliation via `Sync Nagpur Demo Network`).
-- **Task 05-04 & 05-04A — Emergency Request Creation & Custom `DateTimePicker`:** Task 05-04A visual direction approved by human owner (`/incidents/new` structured emergency request form, category-relevant electrical specifications, accessible `DateTimePicker` with desktop popover & mobile bottom `Sheet`, `POST /api/incidents`, transactional `createEmergencyIncident` service with `SAVEPOINT` reference collision retry and `clientSubmissionId` idempotency; live authenticated end-to-end incident submission scheduled for Phase 05-06 verification if pending).
-- **Task 05-05 — Incident Directory and Incident Workspace Foundation:** Visually verified by human owner (`/incidents` segmented directory with URL-backed search/filters/pagination, `/incidents/[id]` signature Incident Workspace with live/frozen downtime & cost summary, derived 6-stage workflow progression, structured technical specifications, and chronological sanitised activity timeline).
-- **Task 05-06 — Phase Integration, Hydration Recovery & Verification:** Implemented (mobile hydration investigation & SSR/clean-browser verification, exact SQL equivalence removing the Action Required 12-row candidate buffer trap, non-network workflow stage semantics, compact mobile workflow progress, bounded timeline pagination, live overdue deadline update, accessible sidebar business-name `<Tooltip>`, terminology refinements, and Phase 06 handover; pending final human browser check before Phase 05 approval).
-- **Remaining P0 Phase 06+ Deliverables (Deferred Beyond Phase 05):**
-  - Full five-business demonstration network seeding & `/api/demo/reset`
-  - Business directory & capability management
-  - Emergency incident creation & Incident Workspace
-  - Deterministic supplier discovery & two-wave Progressive Confirmation Cascade
-  - Scoped guest supplier response links & availability confirmations
-  - Human technical compatibility review & downtime-aware offer comparison
-  - Transactional reservations, fulfilment receipt, resolution outcomes, and Historical Evidence Memory
+- **Task 05-04 & 05-04A — Emergency Request Creation & Custom `DateTimePicker`:** Approved (`/incidents/new` structured emergency request form, category-relevant electrical specifications, accessible `DateTimePicker` with desktop popover & mobile bottom `Sheet`, `POST /api/incidents`, transactional `createEmergencyIncident` service with `SAVEPOINT` reference collision retry and `clientSubmissionId` idempotency).
+- **Task 05-05 — Incident Directory and Incident Workspace Foundation:** Approved (`/incidents` segmented directory with URL-backed search/filters/pagination, `/incidents/[id]` signature Incident Workspace with live/frozen downtime & cost summary, derived 6-stage workflow progression, structured technical specifications, and chronological sanitised activity timeline).
+- **Task 05-06 — Phase Integration, Hydration Recovery & Verification:** Approved and merged into `main`.
+
+## Phase 06 — Progressive Confirmation Cascade & Supplier Discovery (In Progress)
+
+- **Task 06-01 & 06-01A — Deterministic Supplier Discovery, Ranking & Policy Reconciliation:** Implemented and awaiting final owner review (`src/lib/supplier-discovery.ts` pure deterministic scoring/ranking/explanation engine with 40/30/15/15 weights, 90-day manufacturer-and-part-matched confirmation window with scoped superseding negative response semantics, terminal receipt-based category fulfilment without age cutoff, exact `(industrialArea, city)` proximity matching with `nearbyAreasConfigured: false`, and two-wave preview grouping; `src/server/services/supplier-discovery.ts` workspace- and business-isolated read-only service enforcing `enquiries:discover_dispatch`, `requireWorkspaceScopedIncident`, and `requireAuthenticatedUserId` / `requireAuthorisedContext`; `docs/DEMO.md` aligned with deterministic Wave 1/2 Nagpur roles).
+- **Remaining Phase 06+ Deliverables (Deferred Beyond Task 06-01):**
+  - Cascade snapshot persistence (`cascade_candidates`) and Wave 1 / Wave 2 initiation (`cascade_waves`, `enquiries`, `POST /api/incidents/[id]/discover`, `POST /api/incidents/[id]/dispatch`, `POST /api/incidents/[id]/evaluate`)
+  - Scoped guest supplier response links & availability confirmations (`/guest/[token]`, `/api/guest/*`, `guest_tokens`)
+  - Human technical compatibility review & downtime-aware offer comparison (`offers`)
+  - Transactional reservations, fulfilment receipt, resolution outcomes, Historical Evidence Memory (`/evidence`), and `/api/demo/reset`
