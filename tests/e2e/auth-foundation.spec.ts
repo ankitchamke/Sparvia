@@ -1,0 +1,67 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("Phase 04 authentication foundation", () => {
+  test("unauthenticated root redirects to /sign-in", async ({ page }) => {
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
+
+  test("unauthenticated /operations is protected", async ({ page }) => {
+    await page.goto("/operations");
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
+
+  test("unauthenticated protected API request returns 401", async ({
+    request,
+  }) => {
+    const response = await request.post("/api/demo/initialise", {
+      data: {},
+    });
+    expect(response.status()).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: "Authentication required",
+      code: "UNAUTHENTICATED",
+    });
+  });
+
+  test("sign-in page renders Sparvia brand and authentication region", async ({
+    page,
+  }) => {
+    await page.goto("/sign-in");
+    await expect(page.getByText("Find the part. Restart the line.").first()).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Operator Sign In" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/secure supplier-confirmed replacement parts/i),
+    ).toBeAttached();
+
+    // Either Clerk has loaded the sign-in form or the accessible skeleton/recovery slot is rendered
+    const clerkFormOrSlot = page.locator(
+      '[aria-label="Loading authentication form"], .cl-rootBox, [role="alert"]',
+    );
+    await expect(clerkFormOrSlot.first()).toBeVisible();
+  });
+
+  test("sign-in layout has no horizontal overflow across desktop, tablet, and mobile viewports", async ({
+    page,
+  }) => {
+    const viewports = [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+      { width: 320, height: 568 },
+    ];
+
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      await page.goto("/sign-in");
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+    }
+  });
+});

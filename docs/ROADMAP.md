@@ -1,0 +1,28 @@
+# Sparvia — Roadmap
+
+> Reconciled against [PHASE-01-PRD.md](./baseline/PHASE-01-PRD.md), [PHASE-02-DESIGN.md](./baseline/PHASE-02-DESIGN.md), and [PHASE-03-ARCHITECTURE.md](./baseline/PHASE-03-ARCHITECTURE.md).
+
+## Key Milestones
+
+- **Competition:** Junction 2027
+- **Internal Completion Deadline:** 18 December 2026
+- **Submission Deadline:** 19 December 2026, 5 PM IST
+
+## Completed Phase 04 Foundation (`phase/04-foundation`)
+
+- **Phase 04-01 & 04-01B:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations design tokens, ESLint 9.39.5 alignment, and governance (`AGENTS.md`).
+- **Phase 04-02A & 04-02B:** Twelve-table Drizzle ORM schema, Neon pooled/direct connectivity, initial migration applied and verified against PostgreSQL integrity integration tests.
+- **Phase 04-03:** Clerk authentication (`src/proxy.ts`, `/sign-in`, protected `/operations` verification shell), server-side RBAC (`src/server/auth/`), workspace isolation, and advisory-locked idempotent demo workspace provisioning.
+- **Phase 04-04:** Final foundation audit, `<ClerkLoading>`/`<ClerkFailed>` sign-in skeleton and UI polish, same-origin hardening, and minimal Playwright E2E foundation (`tests/e2e/`).
+
+## Next Implementation Phase: Phase 05 (Deferred Pending Owner Approval)
+
+Remaining P0 deliverables to be scheduled from Phase 05 onward:
+- Complete Operations Dashboard shell and sidebar navigation
+- Full five-business demonstration network seeding & `/api/demo/reset`
+- Business directory & capability management
+- Emergency incident creation & Incident Workspace
+- Deterministic supplier discovery & two-wave Progressive Confirmation Cascade
+- Scoped guest supplier response links & availability confirmations
+- Human technical compatibility review & downtime-aware offer comparison
+- Transactional reservations, fulfilment receipt, resolution outcomes, and Historical Evidence Memory

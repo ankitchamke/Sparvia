@@ -1,0 +1,2154 @@
+{
+  "id": "ec73194c-3c23-4901-b70b-d9b5d39d6ac9",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.business_capabilities": {
+      "name": "business_capabilities",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_id": {
+          "name": "business_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "business_capabilities_workspace_category_business_idx": {
+          "name": "business_capabilities_workspace_category_business_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "category",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "business_capabilities_workspace_business_fk": {
+          "name": "business_capabilities_workspace_business_fk",
+          "tableFrom": "business_capabilities",
+          "tableTo": "businesses",
+          "columnsFrom": [
+            "workspace_id",
+            "business_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "business_capabilities_business_category_uidx": {
+          "name": "business_capabilities_business_category_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "business_id",
+            "category"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.business_memberships": {
+      "name": "business_memberships",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_id": {
+          "name": "business_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "clerk_user_id": {
+          "name": "clerk_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "membership_role",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "business_memberships_clerk_user_idx": {
+          "name": "business_memberships_clerk_user_idx",
+          "columns": [
+            {
+              "expression": "clerk_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "business_memberships_workspace_business_fk": {
+          "name": "business_memberships_workspace_business_fk",
+          "tableFrom": "business_memberships",
+          "tableTo": "businesses",
+          "columnsFrom": [
+            "workspace_id",
+            "business_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "business_memberships_workspace_business_user_uidx": {
+          "name": "business_memberships_workspace_business_user_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "business_id",
+            "clerk_user_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.businesses": {
+      "name": "businesses",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_type": {
+          "name": "business_type",
+          "type": "business_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "industrial_area": {
+          "name": "industrial_area",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact_name": {
+          "name": "contact_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contact_channel": {
+          "name": "contact_channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "businesses_workspace_active_idx": {
+          "name": "businesses_workspace_active_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "active",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "businesses_workspace_id_workspaces_id_fk": {
+          "name": "businesses_workspace_id_workspaces_id_fk",
+          "tableFrom": "businesses",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "businesses_workspace_id_id_uidx": {
+          "name": "businesses_workspace_id_id_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.cascade_candidates": {
+      "name": "cascade_candidates",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "incident_id": {
+          "name": "incident_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "supplier_business_id": {
+          "name": "supplier_business_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rank": {
+          "name": "rank",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "assigned_wave": {
+          "name": "assigned_wave",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "routing_reasons": {
+          "name": "routing_reasons",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "score": {
+          "name": "score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cascade_candidates_incident_wave_rank_idx": {
+          "name": "cascade_candidates_incident_wave_rank_idx",
+          "columns": [
+            {
+              "expression": "incident_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "assigned_wave",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "rank",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cascade_candidates_workspace_incident_fk": {
+          "name": "cascade_candidates_workspace_incident_fk",
+          "tableFrom": "cascade_candidates",
+          "tableTo": "incidents",
+          "columnsFrom": [
+            "workspace_id",
+            "incident_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "cascade_candidates_workspace_supplier_fk": {
+          "name": "cascade_candidates_workspace_supplier_fk",
+          "tableFrom": "cascade_candidates",
+          "tableTo": "businesses",
+          "columnsFrom": [
+            "workspace_id",
+            "supplier_business_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "cascade_candidates_incident_supplier_uidx": {
+          "name": "cascade_candidates_incident_supplier_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "incident_id",
+            "supplier_business_id"
+          ]
+        },
+        "cascade_candidates_incident_rank_uidx": {
+          "name": "cascade_candidates_incident_rank_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "incident_id",
+            "rank"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "cascade_candidates_rank_positive_chk": {
+          "name": "cascade_candidates_rank_positive_chk",
+          "value": "\"cascade_candidates\".\"rank\" >= 1"
+        },
+        "cascade_candidates_wave_valid_chk": {
+          "name": "cascade_candidates_wave_valid_chk",
+          "value": "\"cascade_candidates\".\"assigned_wave\" IN (1, 2)"
+        },
+        "cascade_candidates_score_non_negative_chk": {
+          "name": "cascade_candidates_score_non_negative_chk",
+          "value": "\"cascade_candidates\".\"score\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.cascade_waves": {
+      "name": "cascade_waves",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "incident_id": {
+          "name": "incident_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wave_number": {
+          "name": "wave_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "cascade_wave_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "response_deadline": {
+          "name": "response_deadline",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "escalation_reason": {
+          "name": "escalation_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "cascade_waves_status_deadline_idx": {
+          "name": "cascade_waves_status_deadline_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "response_deadline",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cascade_waves_workspace_incident_fk": {
+          "name": "cascade_waves_workspace_incident_fk",
+          "tableFrom": "cascade_waves",
+          "tableTo": "incidents",
+          "columnsFrom": [
+            "workspace_id",
+            "incident_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "cascade_waves_incident_wave_number_uidx": {
+          "name": "cascade_waves_incident_wave_number_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "incident_id",
+            "wave_number"
+          ]
+        },
+        "cascade_waves_workspace_incident_id_uidx": {
+          "name": "cascade_waves_workspace_incident_id_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "incident_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "cascade_waves_number_valid_chk": {
+          "name": "cascade_waves_number_valid_chk",
+          "value": "\"cascade_waves\".\"wave_number\" IN (1, 2)"
+        },
+        "cascade_waves_deadline_after_start_chk": {
+          "name": "cascade_waves_deadline_after_start_chk",
+          "value": "\"cascade_waves\".\"response_deadline\" > \"cascade_waves\".\"started_at\""
+        },
+        "cascade_waves_completed_after_start_chk": {
+          "name": "cascade_waves_completed_after_start_chk",
+          "value": "\"cascade_waves\".\"completed_at\" IS NULL OR \"cascade_waves\".\"completed_at\" >= \"cascade_waves\".\"started_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.enquiries": {
+      "name": "enquiries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "incident_id": {
+          "name": "incident_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wave_id": {
+          "name": "wave_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "supplier_business_id": {
+          "name": "supplier_business_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "enquiry_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prepared_at": {
+          "name": "prepared_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "shared_at": {
+          "name": "shared_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "responded_at": {
+          "name": "responded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "response_kind": {
+          "name": "response_kind",
+          "type": "enquiry_response_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "response_notes": {
+          "name": "response_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "enquiries_status_expires_at_idx": {
+          "name": "enquiries_status_expires_at_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "enquiries_workspace_supplier_responded_idx": {
+          "name": "enquiries_workspace_supplier_responded_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "supplier_business_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "responded_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "enquiries_workspace_incident_wave_fk": {
+          "name": "enquiries_workspace_incident_wave_fk",
+          "tableFrom": "enquiries",
+          "tableTo": "cascade_waves",
+          "columnsFrom": [
+            "workspace_id",
+            "incident_id",
+            "wave_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "incident_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "enquiries_workspace_supplier_fk": {
+          "name": "enquiries_workspace_supplier_fk",
+          "tableFrom": "enquiries",
+          "tableTo": "businesses",
+          "columnsFrom": [
+            "workspace_id",
+            "supplier_business_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "enquiries_workspace_id_id_uidx": {
+          "name": "enquiries_workspace_id_id_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "id"
+          ]
+        },
+        "enquiries_incident_supplier_uidx": {
+          "name": "enquiries_incident_supplier_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "incident_id",
+            "supplier_business_id"
+          ]
+        },
+        "enquiries_composite_offer_uidx": {
+          "name": "enquiries_composite_offer_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "incident_id",
+            "supplier_business_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "enquiries_expires_after_prepared_chk": {
+          "name": "enquiries_expires_after_prepared_chk",
+          "value": "\"enquiries\".\"expires_at\" > \"enquiries\".\"prepared_at\""
+        },
+        "enquiries_shared_after_prepared_chk": {
+          "name": "enquiries_shared_after_prepared_chk",
+          "value": "\"enquiries\".\"shared_at\" IS NULL OR \"enquiries\".\"shared_at\" >= \"enquiries\".\"prepared_at\""
+        },
+        "enquiries_opened_after_prepared_chk": {
+          "name": "enquiries_opened_after_prepared_chk",
+          "value": "\"enquiries\".\"opened_at\" IS NULL OR \"enquiries\".\"opened_at\" >= \"enquiries\".\"prepared_at\""
+        },
+        "enquiries_responded_after_prepared_chk": {
+          "name": "enquiries_responded_after_prepared_chk",
+          "value": "\"enquiries\".\"responded_at\" IS NULL OR \"enquiries\".\"responded_at\" >= \"enquiries\".\"prepared_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.guest_tokens": {
+      "name": "guest_tokens",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enquiry_id": {
+          "name": "enquiry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "guest_token_purpose",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "guest_tokens_expires_at_idx": {
+          "name": "guest_tokens_expires_at_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "guest_tokens_workspace_enquiry_fk": {
+          "name": "guest_tokens_workspace_enquiry_fk",
+          "tableFrom": "guest_tokens",
+          "tableTo": "enquiries",
+          "columnsFrom": [
+            "workspace_id",
+            "enquiry_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "guest_tokens_workspace_reservation_fk": {
+          "name": "guest_tokens_workspace_reservation_fk",
+          "tableFrom": "guest_tokens",
+          "tableTo": "reservations",
+          "columnsFrom": [
+            "workspace_id",
+            "reservation_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "guest_tokens_token_hash_uidx": {
+          "name": "guest_tokens_token_hash_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "guest_tokens_target_and_purpose_chk": {
+          "name": "guest_tokens_target_and_purpose_chk",
+          "value": "(\"guest_tokens\".\"enquiry_id\" IS NOT NULL AND \"guest_tokens\".\"reservation_id\" IS NULL AND \"guest_tokens\".\"purpose\" = 'enquiry_response') OR (\"guest_tokens\".\"enquiry_id\" IS NULL AND \"guest_tokens\".\"reservation_id\" IS NOT NULL AND \"guest_tokens\".\"purpose\" = 'reservation_decision')"
+        },
+        "guest_tokens_expires_after_created_chk": {
+          "name": "guest_tokens_expires_after_created_chk",
+          "value": "\"guest_tokens\".\"expires_at\" > \"guest_tokens\".\"created_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.incident_events": {
+      "name": "incident_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "incident_id": {
+          "name": "incident_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_type": {
+          "name": "actor_type",
+          "type": "event_actor_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_type": {
+          "name": "event_type",
+          "type": "incident_event_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "incident_events_incident_created_at_idx": {
+          "name": "incident_events_incident_created_at_idx",
+          "columns": [
+            {
+              "expression": "incident_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "incident_events_workspace_type_created_at_idx": {
+          "name": "incident_events_workspace_type_created_at_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "event_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "incident_events_workspace_incident_fk": {
+          "name": "incident_events_workspace_incident_fk",
+          "tableFrom": "incident_events",
+          "tableTo": "incidents",
+          "columnsFrom": [
+            "workspace_id",
+            "incident_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.incidents": {
+      "name": "incidents",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requesting_business_id": {
+          "name": "requesting_business_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "component_name": {
+          "name": "component_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "machine_name": {
+          "name": "machine_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "production_line": {
+          "name": "production_line",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manufacturer": {
+          "name": "manufacturer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "part_number": {
+          "name": "part_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "normalised_part_number": {
+          "name": "normalised_part_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "technical_specs": {
+          "name": "technical_specs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "urgency": {
+          "name": "urgency",
+          "type": "incident_urgency",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collection_preference": {
+          "name": "collection_preference",
+          "type": "collection_preference",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accept_alternatives": {
+          "name": "accept_alternatives",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "downtime_rate_paise": {
+          "name": "downtime_rate_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "required_by": {
+          "name": "required_by",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "downtime_started_at": {
+          "name": "downtime_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "incident_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "resolution_outcome": {
+          "name": "resolution_outcome",
+          "type": "incident_resolution_outcome",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution_notes": {
+          "name": "resolution_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "incidents_workspace_created_at_idx": {
+          "name": "incidents_workspace_created_at_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "incidents_workspace_status_business_idx": {
+          "name": "incidents_workspace_status_business_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "requesting_business_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "incidents_workspace_manufacturer_part_idx": {
+          "name": "incidents_workspace_manufacturer_part_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "manufacturer",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "normalised_part_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "incidents_workspace_requesting_business_fk": {
+          "name": "incidents_workspace_requesting_business_fk",
+          "tableFrom": "incidents",
+          "tableTo": "businesses",
+          "columnsFrom": [
+            "workspace_id",
+            "requesting_business_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "incidents_workspace_id_id_uidx": {
+          "name": "incidents_workspace_id_id_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "id"
+          ]
+        },
+        "incidents_workspace_reference_uidx": {
+          "name": "incidents_workspace_reference_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "reference"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "incidents_quantity_positive_chk": {
+          "name": "incidents_quantity_positive_chk",
+          "value": "\"incidents\".\"quantity\" > 0"
+        },
+        "incidents_downtime_rate_non_negative_chk": {
+          "name": "incidents_downtime_rate_non_negative_chk",
+          "value": "\"incidents\".\"downtime_rate_paise\" IS NULL OR \"incidents\".\"downtime_rate_paise\" >= 0"
+        },
+        "incidents_version_positive_chk": {
+          "name": "incidents_version_positive_chk",
+          "value": "\"incidents\".\"version\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.offers": {
+      "name": "offers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enquiry_id": {
+          "name": "enquiry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "incident_id": {
+          "name": "incident_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "supplier_business_id": {
+          "name": "supplier_business_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "match_type": {
+          "name": "match_type",
+          "type": "offer_match_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actual_manufacturer": {
+          "name": "actual_manufacturer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actual_part_number": {
+          "name": "actual_part_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "technical_specs": {
+          "name": "technical_specs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "quantity_confirmed": {
+          "name": "quantity_confirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_price_paise": {
+          "name": "unit_price_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "transport_cost_paise": {
+          "name": "transport_cost_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "eta_minutes": {
+          "name": "eta_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "condition": {
+          "name": "condition",
+          "type": "offer_condition",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "physical_stock_confirmed": {
+          "name": "physical_stock_confirmed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "valid_until": {
+          "name": "valid_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "review_status": {
+          "name": "review_status",
+          "type": "offer_review_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "review_notes": {
+          "name": "review_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "withdrawn_at": {
+          "name": "withdrawn_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "offers_incident_review_valid_idx": {
+          "name": "offers_incident_review_valid_idx",
+          "columns": [
+            {
+              "expression": "incident_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "review_status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "valid_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "offers_workspace_supplier_confirmed_idx": {
+          "name": "offers_workspace_supplier_confirmed_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "supplier_business_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "confirmed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "offers_enquiry_consistency_fk": {
+          "name": "offers_enquiry_consistency_fk",
+          "tableFrom": "offers",
+          "tableTo": "enquiries",
+          "columnsFrom": [
+            "workspace_id",
+            "incident_id",
+            "supplier_business_id",
+            "enquiry_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "incident_id",
+            "supplier_business_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "offers_enquiry_id_uidx": {
+          "name": "offers_enquiry_id_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "enquiry_id"
+          ]
+        },
+        "offers_workspace_incident_id_uidx": {
+          "name": "offers_workspace_incident_id_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "incident_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "offers_quantity_confirmed_positive_chk": {
+          "name": "offers_quantity_confirmed_positive_chk",
+          "value": "\"offers\".\"quantity_confirmed\" > 0"
+        },
+        "offers_unit_price_non_negative_chk": {
+          "name": "offers_unit_price_non_negative_chk",
+          "value": "\"offers\".\"unit_price_paise\" >= 0"
+        },
+        "offers_transport_cost_non_negative_chk": {
+          "name": "offers_transport_cost_non_negative_chk",
+          "value": "\"offers\".\"transport_cost_paise\" >= 0"
+        },
+        "offers_eta_minutes_non_negative_chk": {
+          "name": "offers_eta_minutes_non_negative_chk",
+          "value": "\"offers\".\"eta_minutes\" >= 0"
+        },
+        "offers_valid_until_after_confirmed_chk": {
+          "name": "offers_valid_until_after_confirmed_chk",
+          "value": "\"offers\".\"valid_until\" > \"offers\".\"confirmed_at\""
+        },
+        "offers_withdrawn_after_confirmed_chk": {
+          "name": "offers_withdrawn_after_confirmed_chk",
+          "value": "\"offers\".\"withdrawn_at\" IS NULL OR \"offers\".\"withdrawn_at\" >= \"offers\".\"confirmed_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.reservations": {
+      "name": "reservations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "incident_id": {
+          "name": "incident_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "offer_id": {
+          "name": "offer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agreed_total_paise": {
+          "name": "agreed_total_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "reservation_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_at": {
+          "name": "requested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "decision_deadline": {
+          "name": "decision_deadline",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "collection_window_start": {
+          "name": "collection_window_start",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "collection_window_end": {
+          "name": "collection_window_end",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dispatched_at": {
+          "name": "dispatched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "reservations_active_incident_uidx": {
+          "name": "reservations_active_incident_uidx",
+          "columns": [
+            {
+              "expression": "incident_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"reservations\".\"status\" IN ('pending', 'accepted', 'dispatched')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reservations_workspace_status_deadline_idx": {
+          "name": "reservations_workspace_status_deadline_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "decision_deadline",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "reservations_workspace_incident_offer_fk": {
+          "name": "reservations_workspace_incident_offer_fk",
+          "tableFrom": "reservations",
+          "tableTo": "offers",
+          "columnsFrom": [
+            "workspace_id",
+            "incident_id",
+            "offer_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "incident_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "reservations_workspace_id_id_uidx": {
+          "name": "reservations_workspace_id_id_uidx",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "reservations_quantity_positive_chk": {
+          "name": "reservations_quantity_positive_chk",
+          "value": "\"reservations\".\"quantity\" > 0"
+        },
+        "reservations_agreed_total_non_negative_chk": {
+          "name": "reservations_agreed_total_non_negative_chk",
+          "value": "\"reservations\".\"agreed_total_paise\" >= 0"
+        },
+        "reservations_deadline_after_requested_chk": {
+          "name": "reservations_deadline_after_requested_chk",
+          "value": "\"reservations\".\"decision_deadline\" > \"reservations\".\"requested_at\""
+        },
+        "reservations_collection_window_ordered_chk": {
+          "name": "reservations_collection_window_ordered_chk",
+          "value": "(\"reservations\".\"collection_window_start\" IS NULL AND \"reservations\".\"collection_window_end\" IS NULL) OR (\"reservations\".\"collection_window_start\" IS NOT NULL AND \"reservations\".\"collection_window_end\" IS NOT NULL AND \"reservations\".\"collection_window_end\" > \"reservations\".\"collection_window_start\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.workspaces": {
+      "name": "workspaces",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "workspace_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_clerk_id": {
+          "name": "owner_clerk_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.business_type": {
+      "name": "business_type",
+      "schema": "public",
+      "values": [
+        "manufacturer",
+        "dealer",
+        "workshop"
+      ]
+    },
+    "public.cascade_wave_status": {
+      "name": "cascade_wave_status",
+      "schema": "public",
+      "values": [
+        "active",
+        "complete",
+        "expired",
+        "cancelled"
+      ]
+    },
+    "public.collection_preference": {
+      "name": "collection_preference",
+      "schema": "public",
+      "values": [
+        "collection",
+        "delivery",
+        "either"
+      ]
+    },
+    "public.enquiry_response_kind": {
+      "name": "enquiry_response_kind",
+      "schema": "public",
+      "values": [
+        "exact",
+        "alternative",
+        "unavailable"
+      ]
+    },
+    "public.enquiry_status": {
+      "name": "enquiry_status",
+      "schema": "public",
+      "values": [
+        "prepared",
+        "awaiting_response",
+        "responded",
+        "expired",
+        "cancelled"
+      ]
+    },
+    "public.event_actor_type": {
+      "name": "event_actor_type",
+      "schema": "public",
+      "values": [
+        "operator",
+        "guest",
+        "system"
+      ]
+    },
+    "public.guest_token_purpose": {
+      "name": "guest_token_purpose",
+      "schema": "public",
+      "values": [
+        "enquiry_response",
+        "reservation_decision"
+      ]
+    },
+    "public.incident_event_type": {
+      "name": "incident_event_type",
+      "schema": "public",
+      "values": [
+        "incident_created",
+        "cascade_started",
+        "wave_started",
+        "wave_escalated",
+        "wave_expired",
+        "enquiry_prepared",
+        "enquiry_shared",
+        "enquiry_opened",
+        "enquiry_responded",
+        "enquiry_expired",
+        "guest_token_issued",
+        "guest_token_revoked",
+        "offer_submitted",
+        "offer_reviewed",
+        "offer_withdrawn",
+        "reservation_requested",
+        "reservation_accepted",
+        "reservation_declined",
+        "reservation_expired",
+        "reservation_dispatched",
+        "reservation_received",
+        "reservation_cancelled",
+        "incident_resolved",
+        "incident_cancelled"
+      ]
+    },
+    "public.incident_resolution_outcome": {
+      "name": "incident_resolution_outcome",
+      "schema": "public",
+      "values": [
+        "resolved_through_network",
+        "sourced_externally",
+        "unresolved",
+        "cancelled"
+      ]
+    },
+    "public.incident_status": {
+      "name": "incident_status",
+      "schema": "public",
+      "values": [
+        "open",
+        "sourcing",
+        "review",
+        "reservation_pending",
+        "reserved",
+        "fulfilment",
+        "received",
+        "resolved",
+        "cancelled"
+      ]
+    },
+    "public.incident_urgency": {
+      "name": "incident_urgency",
+      "schema": "public",
+      "values": [
+        "normal",
+        "critical"
+      ]
+    },
+    "public.membership_role": {
+      "name": "membership_role",
+      "schema": "public",
+      "values": [
+        "operator",
+        "admin"
+      ]
+    },
+    "public.offer_condition": {
+      "name": "offer_condition",
+      "schema": "public",
+      "values": [
+        "new",
+        "used",
+        "refurbished"
+      ]
+    },
+    "public.offer_match_type": {
+      "name": "offer_match_type",
+      "schema": "public",
+      "values": [
+        "exact",
+        "alternative"
+      ]
+    },
+    "public.offer_review_status": {
+      "name": "offer_review_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "approved",
+        "rejected"
+      ]
+    },
+    "public.reservation_status": {
+      "name": "reservation_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "accepted",
+        "dispatched",
+        "received",
+        "declined",
+        "expired",
+        "cancelled"
+      ]
+    },
+    "public.workspace_mode": {
+      "name": "workspace_mode",
+      "schema": "public",
+      "values": [
+        "demo",
+        "standard"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

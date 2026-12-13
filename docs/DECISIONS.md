@@ -1,0 +1,68 @@
+# Sparvia — Architecture & Reconciliation Decisions (`DECISIONS.md`)
+
+This document records specification discrepancies and implementation-level database decisions resolved during **Phase 04-02A** under the approved precedence order:
+
+1. Explicit Phase 04-02A instructions and owner decisions
+2. [PHASE-01-PRD.md](./baseline/PHASE-01-PRD.md) mandatory product requirements
+3. [PHASE-03-ARCHITECTURE.md](./baseline/PHASE-03-ARCHITECTURE.md) technical architecture
+4. [PHASE-02-DESIGN.md](./baseline/PHASE-02-DESIGN.md) visual & interaction specification
+5. Earlier Phase 04-01 foundation snapshots
+
+## 1. Administrator Operational Permissions (Reconciled in Phase 04-03)
+
+- **Conflict:** `PHASE-01-PRD.md` §8 limits `Administrator` to network directory/participation management and network metrics (excluding incident creation, review, reservation, and resolution). `PHASE-03-ARCHITECTURE.md` §03.7 grants `Business Admin` all `Business Operator` capabilities plus managing permitted business details.
+- **Resolution (Phase 04-03):** Enforced in `src/server/auth/permissions.ts`:
+  - **Operator (`operator`):** `incidents:view_own`, `incidents:create`, `enquiries:discover_dispatch`, `offers:review`, `offers:compare`, `reservations:request`, `fulfilment:record_receipt`, `incidents:resolve`.
+  - **Administrator (`admin`):** `businesses:manage_directory`, `network:manage_participation`, `network:view_metrics`. Administrators do **not** inherit requester operational permissions or access to private competing offers / downtime estimates, and are strictly scoped to their authorised workspace.
+  - **Guest supplier:** No Clerk account; future scoped token access only.
+  - **Workspace owner (`workspaces.owner_clerk_id`):** Separate from membership role; authorises demo initialisation and future demo reset for that owner's own demo workspace only, never granting cross-workspace access.
+  - Unknown roles or permissions fail closed.
+
+## 8. Integration-Test Database Host Safeguard (Phase 04-03)
+
+- `assertSafeIntegrationDatabaseEnv` in `src/lib/env.ts` requires an explicit `INTEGRATION_TEST_DATABASE_HOST`, refuses hosted Vercel/production runtimes, verifies `DATABASE_URL_UNPOOLED` matches `INTEGRATION_TEST_DATABASE_HOST`, verifies `DATABASE_URL` uses `-pooler.` on the same Neon endpoint base, and verifies both share the same database path. The project owner configures `INTEGRATION_TEST_DATABASE_HOST` to the active Neon development branch hostname.
+
+## 9. Authentication Loading Skeleton & Same-Origin Hardening (Phase 04-04)
+
+- **Sign-In Loading Experience (`src/components/sign-in-panel.tsx`):** Clerk's `<SignIn />` renders `null` until ClerkJS finishes loading on the client, causing vertical layout shift on page refresh. `SignInPanel` reserves `min-h-[416px]` and uses `@clerk/nextjs`'s `<ClerkLoading>`, `<ClerkLoaded>`, and `<ClerkFailed>` control components to show a non-interactive reduced-motion-safe skeleton during initialisation and a recovery prompt if Clerk fails to load.
+- **Mutation Origin Hardening (`src/app/api/demo/initialise/route.ts`):** `assertSameOrigin` rejects `sec-fetch-site: cross-site` and cross-origin `Referer` headers in addition to `Origin` mismatches.
+- **Minimal Playwright Foundation (`playwright.config.ts`, `tests/e2e/`):** Uses Chromium only against a dedicated local production server port (`3011`) with unauthenticated redirect/API/UI/viewport checks and zero fake sessions or stored credentials.
+
+## 2. Incident Urgency & Schema Reconciliations
+
+- **Urgency enum (`normal | critical`):** Reconciles `PHASE-01-PRD.md` §10 (`urgent | critical`) with `PHASE-03-ARCHITECTURE.md` §03.6 (`normal | critical`). Stored value `normal` corresponds to the PRD's 15-minute urgent Wave 1 response window.
+- **Additional `incidents` columns:** Added `component_name` (non-null text), `collection_preference` (`collection | delivery | either`), `accept_alternatives` (boolean, default `true`), and `resolution_outcome` (`resolved_through_network | sourced_externally | unresolved | cancelled`, nullable).
+- **Nullable descriptive & identifier fields:** `machine_name`, `production_line`, and `description` are nullable to reflect `PHASE-01-PRD.md` §10 optionality. `manufacturer`, `part_number`, and `normalised_part_number` remain nullable so unknown identifiers can be persisted without fabricating exact matches.
+- **Lifecycle vs outcome separation:** `incidents.status` tracks lifecycle state independently from `resolution_outcome` and `resolved_at`; receipt (`received`) does not automatically imply production restoration (`resolved`).
+
+## 3. Enquiries, Offers, and Reservations Reconciliations
+
+- **`enquiries.opened_at`:** Nullable `timestamptz` records genuine guest-link inspection separately from `shared_at` and `responded_at`. Opening a link never consumes the guest token.
+- **`offers.withdrawn_at`:** Nullable `timestamptz` records supplier withdrawal separately from `review_status` (`pending | approved | rejected`) and server-time expiry (`valid_until`).
+- **`reservations.collection_window_start` / `collection_window_end`:** Nullable `timestamptz` pair with a `CHECK` constraint enforcing paired nullability and `collection_window_end > collection_window_start`. Future acceptance services (Phase 04-03+) must validate and persist this window when a supplier accepts a hold.
+
+## 4. Numeric Bounds, Types, and Cascade Constraints
+
+- **Money & ETA types:** Money values (`downtime_rate_paise`, `unit_price_paise`, `transport_cost_paise`, `agreed_total_paise`) use PostgreSQL `integer` (`int4`, max `2,147,483,647` paise = ₹21,474,836.47) per `PHASE-03-ARCHITECTURE.md` §03.6, with non-negative `CHECK` constraints. Application validation must enforce this bound. ETA uses non-negative `integer` minutes; quantities use positive `integer` (`> 0`).
+- **Workspace & parent-child composite FKs:** Composite unique keys and composite foreign keys (`ON DELETE restrict`) ensure cross-workspace isolation and parent-child consistency across `enquiries -> cascade_waves`, `offers -> enquiries`, `reservations -> offers`, and `guest_tokens -> enquiries/reservations`.
+- **Active reservation partial unique index:** `reservations_active_incident_uidx` enforces `UNIQUE (incident_id) WHERE status IN ('pending', 'accepted', 'dispatched')`.
+- **Guest token invariants:** `guest_tokens_target_and_purpose_chk` enforces that `enquiry_id` and `reservation_id` are mutually exclusive and match `purpose` (`enquiry_response` vs `reservation_decision`).
+
+## 5. Initial `incident_events` Enumerated Vocabulary
+
+Selected initial `incident_event_type` enum literals in `src/db/enums.ts`:
+`incident_created`, `cascade_started`, `wave_started`, `wave_escalated`, `wave_expired`, `enquiry_prepared`, `enquiry_shared`, `enquiry_opened`, `enquiry_responded`, `enquiry_expired`, `guest_token_issued`, `guest_token_revoked`, `offer_submitted`, `offer_reviewed`, `offer_withdrawn`, `reservation_requested`, `reservation_accepted`, `reservation_declined`, `reservation_expired`, `reservation_dispatched`, `reservation_received`, `reservation_cancelled`, `incident_resolved`, `incident_cancelled`.
+
+## 6. JSONB Validation Boundaries (`src/db/jsonb.ts`)
+
+- `incidents.technical_specs` & `offers.technical_specs`: `TechnicalSpecsSchema` (`Record<string, string | number | boolean>`).
+- `cascade_candidates.routing_reasons`: `RoutingReasonsSchema` (`{ summary, factors: [{ code, detail, weight }] }`).
+- `incident_events.payload`: `IncidentEventPayloadSchema` (`Record<string, unknown>`).
+
+## 7. Demo Identity Unification
+
+Aligned with `PHASE-03-ARCHITECTURE.md` §03.16 (superseding earlier `PB-` naming in `PHASE-01-PRD.md` §18):
+- **Requester:** Aster Engineering
+- **Manufacturer / Part:** SP Industrial / `SP-VFD-075`
+- **Downtime estimate:** INR 12,000/hour (`1,200,000` paise)
+- **Demo response window:** 20 seconds
