@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export interface SectionHeaderProps {
+  headingId?: string;
   title: string;
   description?: string;
   badge?: ReactNode;
@@ -10,6 +11,7 @@ export interface SectionHeaderProps {
 }
 
 export function SectionHeader({
+  headingId,
   title,
   description,
   badge,
@@ -20,13 +22,16 @@ export function SectionHeader({
     <div
       data-slot="section-header"
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3",
+        "flex w-full flex-wrap items-center justify-between gap-3",
         className,
       )}
     >
       <div className="min-w-0 space-y-0.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold tracking-tight text-text-primary">
+          <h2
+            id={headingId}
+            className="text-base font-semibold tracking-tight text-text-primary"
+          >
             {title}
           </h2>
           {badge}

@@ -22,7 +22,7 @@ export function PageHeader({
     <header
       data-slot="page-header"
       className={cn(
-        "flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between",
+        "flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >

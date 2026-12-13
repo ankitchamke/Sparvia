@@ -45,10 +45,9 @@ Implemented minimal reusable primitives in Task 05-01:
 ## 5. Authentication & Verification Screens (Phase 04-03 / 04-04)
 
 - **Sign-In (`src/app/sign-in/[[...sign-in]]/page.tsx`, `src/components/sign-in-panel.tsx`):** Preserved two-region desktop composition with Deep Petroleum brand panel and Canvas authentication panel hosting `SignInPanel` (`<ClerkLoading>`, `<ClerkLoaded>`, `<ClerkFailed>`).
-- **Operations & Placeholder Routes (`src/app/(workspace)/`):** `/operations` preserves Clerk identity verification, workspace/business/role status, conflict error state, and conditional `DemoInitialiseButton`. Placeholder routes (`/incidents`, `/incidents/new`, `/incidents/[id]`, `/network`, `/network/[id]`, `/evidence`, `/demo`) integrate into the shell with server-side `WorkspaceAccessGuard` checks and explicit incomplete-state notices without fabricated operational metrics.
+- **Operations Dashboard (`src/app/(workspace)/operations/page.tsx`, `src/components/operations/`):** Replaces the Phase 04 verification screen for authorised operators with a five-section Precision Operations layout: `PageHeader` (`Operations` + conditional `New incident` action to `/incidents/new`), 4-segment `SummaryStrip`, `ActionRequiredQueue`, `ActiveIncidentsTable` (desktop table + mobile card list; `Rate unavailable` when `downtimeRatePaise` is null), and chronological `RecentActivityList`, backed by dashboard-shaped `loading.tsx` skeletons. Administrators receive `AdminOperationsView` scoped to `/network`; unassigned/conflict states preserve `WorkspaceAccessGuard`.
 
-## 6. Planned Operational Screens (Deferred to Phase 05-02+)
+## 6. Planned Operational Screens (Deferred Beyond Task 05-02)
 
-- Operations Dashboard queries & live metrics (`PHASE-02-DESIGN.md` §02.7 — Task 05-02)
-- Business directory & capability management (§02.6)
-- Create Emergency Request (§02.8), Incident Workspace (§02.9), Progressive Confirmation Cascade (§02.10), Technical Review & Comparison (§02.11–02.12), Reservation & Fulfilment (§02.13), Historical Evidence Memory (§02.15), and mobile-first Guest Supplier Experience (§02.14).
+- Business directory & capability management (§02.6 — Task 05-03)
+- Create Emergency Request (§02.8 — Task 05-04), Incident Workspace (§02.9), Progressive Confirmation Cascade (§02.10), Technical Review & Comparison (§02.11–02.12), Reservation & Fulfilment (§02.13), Historical Evidence Memory (§02.15), and mobile-first Guest Supplier Experience (§02.14).

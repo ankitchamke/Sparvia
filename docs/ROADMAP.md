@@ -17,8 +17,9 @@
 
 ## Phase 05 — Operational Workspace & Sourcing Workflows (In Progress)
 
-- **Task 05-01 — Design System & Premium Application Shell:** Implemented (Precision Operations tokens, `src/components/ui/` primitives, `WorkspaceShell`, `SidebarNav`, `60px` top bar, responsive `216px`/`64px`/mobile `<dialog>` sheet navigation, role- & permission-aware navigation, and integrated route placeholders; authenticated visual review pending manual Clerk sign-in).
-- **Task 05-02 — Operations Dashboard:** Pending.
+- **Task 05-01 & 05-01A — Design System, Premium Application Shell & DB Connectivity Recovery:** Approved (Precision Operations tokens, `src/components/ui/` primitives, `WorkspaceShell`, `SidebarNav`, `60px` top bar, responsive `216px`/`64px`/mobile `<dialog>` sheet navigation, root error boundary, connection-string TLS guard, and accurate demo workspace identification).
+- **Task 05-02 — Operations Dashboard:** Implemented (database-backed summary strip, deterministic Action Required queue, Active Incidents table, Recent Activity feed, role-scoped `admin` view, and dashboard-shaped loading skeleton; pending human review).
+- **Task 05-03 — Business Network:** Pending.
 - **Remaining P0 Phase 05 Deliverables (Pending):**
   - Full five-business demonstration network seeding & `/api/demo/reset`
   - Business directory & capability management

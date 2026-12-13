@@ -40,6 +40,16 @@ This document records specification discrepancies and implementation-level datab
 - **TLS & Query Delimiter Validation (`src/lib/env.ts`, `src/db/index.ts`):** `assertValidPostgresConnectionParams` rejects malformed `??` query delimiters and insecure `sslmode` values (`disable`, `allow`, `prefer`) without exposing connection strings or credentials, preserving `sslmode=verify-full`.
 - **Demo Workspace Badge Scope (`src/lib/navigation.ts`, `src/app/(workspace)/layout.tsx`):** `DemoBadge` in the workspace top bar and `/operations` reflects `workspaceMode === "demo"` via `isDemoWorkspaceContext` rather than the global `DEMO_MODE` flag, preventing standard workspaces and unassigned users from being labelled as demo workspaces.
 
+## 12. Operations Dashboard Metric Definitions, Scoping & Action Classification (Phase 05-02)
+
+- **Strict Ownership & Role Scope (`src/server/services/operations-dashboard.ts`):** `getOperationsDashboardData` requires `incidents:view_own` (`operator` only; `admin` fails closed with `ForbiddenError` and sees `AdminOperationsView` pointing to `/network`) and filters all `incidents`, `cascade_waves`, `enquiries`, `offers`, `reservations`, and `incident_events` strictly by `(ctx.workspaceId, ctx.businessId)`.
+- **Four Summary Metrics (Non-Mutually-Exclusive, Distinct Incident Counts):**
+  - `activeIncidents`: incidents with `status NOT IN ('resolved', 'cancelled')`.
+  - `awaitingResponse`: distinct active incidents with at least one unexpired `enquiries.status = 'awaiting_response' AND expires_at > now` OR unexpired `reservations.status = 'pending' AND decision_deadline > now` (excluding `prepared`, `responded`, `expired`, and `cancelled` enquiries).
+  - `inReview`: distinct active incidents with `status = 'review'` OR at least one non-withdrawn unexpired `offers.review_status = 'pending' AND withdrawn_at IS NULL AND valid_until > now`. (Can overlap `awaitingResponse` when one supplier submits an offer while another enquiry in the wave remains open.)
+  - `reserved`: distinct active incidents with `status IN ('reserved', 'fulfilment', 'received')` OR an active hold reservation `reservations.status IN ('accepted', 'dispatched', 'received')` (strictly excluding `reservation_pending` / `pending` reservation requests, `declined`, `expired`, and `cancelled`).
+- **Action Required Classification (`src/lib/operations-dashboard.ts`):** `classifyIncidentAttention` partitions active incidents into `operator_action` (entered into the bounded Action Required queue, sorted by `critical` first, `requiredBy ASC`, `downtimeStartedAt ASC`, `id ASC`) versus `waiting_external` (within active supplier enquiry or reservation decision windows), without inventing unimplemented mutation controls. When active incidents exceed the 20-row Active Incidents table limit, `getOperationsDashboardData` queries potentially operator-actionable candidates across the full authorised active incident population before applying the 6-item limit.
+
 ## 2. Incident Urgency & Schema Reconciliations
 
 - **Urgency enum (`normal | critical`):** Reconciles `PHASE-01-PRD.md` §10 (`urgent | critical`) with `PHASE-03-ARCHITECTURE.md` §03.6 (`normal | critical`). Stored value `normal` corresponds to the PRD's 15-minute urgent Wave 1 response window.

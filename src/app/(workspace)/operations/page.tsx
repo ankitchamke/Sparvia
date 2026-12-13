@@ -1,136 +1,82 @@
-import {
-  Activity,
-  CheckCircle2,
-  ShieldCheck,
-} from "lucide-react";
+import { Plus } from "lucide-react";
+import Link from "next/link";
+import { ActionRequiredQueue } from "@/components/operations/action-required-queue";
+import { ActiveIncidentsTable } from "@/components/operations/active-incidents-table";
+import { AdminOperationsView } from "@/components/operations/admin-operations-view";
+import { RecentActivityList } from "@/components/operations/recent-activity-list";
+import { SummaryStrip } from "@/components/operations/summary-strip";
 import { WorkspaceAccessGuard } from "@/components/shell/workspace-access-guard";
-import { DemoBadge } from "@/components/ui/demo-badge";
-import { EmptyState } from "@/components/ui/empty-state";
+import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { Panel, PanelContent, PanelHeader } from "@/components/ui/panel";
-import { SectionHeader } from "@/components/ui/section-header";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { isDemoWorkspaceContext } from "@/lib/navigation";
+import { hasPermission } from "@/server/auth/permissions";
 import { getWorkspaceShellContext } from "@/server/auth/shell-context";
+import { getOperationsDashboardData } from "@/server/services/operations-dashboard";
 
 export const dynamic = "force-dynamic";
 
 export default async function OperationsPage() {
   const ctx = await getWorkspaceShellContext();
-  const isDemoWorkspace = isDemoWorkspaceContext(
-    ctx.membership?.workspaceMode,
-  );
 
-  const environmentModeLabel = isDemoWorkspace
-    ? "Fictional Demonstration Workspace"
-    : ctx.membership
-      ? "Standard Workspace"
-      : ctx.demoProvisioningEligible
-        ? "Unassigned (Demo initialisation permitted)"
-        : "Unassigned (Membership required)";
+  if (ctx.contextConflict || !ctx.membership) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Operations"
+          description="Monitor and coordinate emergency spare-parts sourcing."
+        />
+        <WorkspaceAccessGuard context={ctx} showOperationsLink={false}>
+          {() => null}
+        </WorkspaceAccessGuard>
+      </div>
+    );
+  }
+
+  if (!hasPermission(ctx.membership.role, "incidents:view_own")) {
+    return <AdminOperationsView membership={ctx.membership} />;
+  }
+
+  const dashboard = await getOperationsDashboardData(ctx.membership);
+  const canCreateIncident = hasPermission(
+    ctx.membership.role,
+    "incidents:create",
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Workspace"
         title="Operations"
-        description="Authenticated operational posture, workspace boundary status, and live emergency coordination readiness."
-        meta={
-          <>
-            <StatusBadge
-              variant="confirmed"
-              icon={<CheckCircle2 className="h-3.5 w-3.5" />}
+        description="Monitor and coordinate emergency spare-parts sourcing."
+        actions={
+          canCreateIncident ? (
+            <Link
+              href="/incidents/new"
+              className={buttonVariants({ variant: "primary" })}
             >
-              Session Authenticated
-            </StatusBadge>
-            {isDemoWorkspace ? <DemoBadge surface="light" /> : null}
-          </>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New incident
+            </Link>
+          ) : undefined
         }
       />
 
-      <Panel>
-        <PanelHeader>
-          <SectionHeader
-            title="Session & Workspace Verification"
-            description="Identity and workspace scope resolved server-side from Clerk and Neon."
-            badge={
-              <StatusBadge
-                variant="info"
-                icon={<ShieldCheck className="h-3.5 w-3.5" />}
-              >
-                Workspace Isolated
-              </StatusBadge>
-            }
-          />
-        </PanelHeader>
+      <SummaryStrip summary={dashboard.summary} />
 
-        <PanelContent className="space-y-5">
-          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border border-border bg-canvas px-4 py-3">
-              <dt className="font-mono text-xs text-text-secondary">
-                Authenticated Account
-              </dt>
-              <dd className="mt-1 truncate font-medium text-text-primary">
-                {ctx.primaryEmail ?? ctx.userDisplayLabel}
-              </dd>
-            </div>
+      <ActionRequiredQueue
+        items={dashboard.actionRequired}
+        summary={dashboard.summary}
+      />
 
-            <div className="rounded-lg border border-border bg-canvas px-4 py-3">
-              <dt className="font-mono text-xs text-text-secondary">
-                Workspace Mode
-              </dt>
-              <dd className="mt-1 font-medium text-text-primary">
-                {environmentModeLabel}
-              </dd>
-            </div>
+      <ActiveIncidentsTable
+        incidents={dashboard.activeIncidents}
+        summary={dashboard.summary}
+        generatedAt={dashboard.generatedAt}
+        canCreateIncident={canCreateIncident}
+      />
 
-            <div className="rounded-lg border border-border bg-canvas px-4 py-3">
-              <dt className="font-mono text-xs text-text-secondary">
-                Authorised Business
-              </dt>
-              <dd className="mt-1 truncate font-medium text-text-primary">
-                {ctx.membership?.businessName ?? "Unassigned"}
-              </dd>
-            </div>
-
-            <div className="rounded-lg border border-border bg-canvas px-4 py-3">
-              <dt className="font-mono text-xs text-text-secondary">
-                Assigned Role
-              </dt>
-              <dd className="mt-1 font-mono text-xs font-medium uppercase text-text-primary">
-                {ctx.membership?.role ?? "Pending"}
-              </dd>
-            </div>
-          </dl>
-
-          {ctx.membership ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-canvas px-4 py-3 text-xs text-text-secondary">
-              <span>
-                Active workspace:{" "}
-                <strong className="font-medium text-text-primary">
-                  {ctx.membership.workspaceName}
-                </strong>
-              </span>
-              <span className="font-mono">
-                Mode: {ctx.membership.workspaceMode.toUpperCase()}
-              </span>
-            </div>
-          ) : (
-            <WorkspaceAccessGuard context={ctx} showOperationsLink={false}>
-              {() => null}
-            </WorkspaceAccessGuard>
-          )}
-        </PanelContent>
-      </Panel>
-
-      {ctx.membership ? (
-        <EmptyState
-          icon={<Activity className="h-5 w-5" />}
-          badge={<StatusBadge variant="neutral">Phase 05-02 Pending</StatusBadge>}
-          title="Operations Dashboard Awaits Operational Queries"
-          description="The shared Precision Operations shell and server-side workspace boundary are active. Live incident counts, action-required queues, active incident tables, and recent activity feeds will be connected in Task 05-02."
-        />
-      ) : null}
+      <RecentActivityList
+        events={dashboard.recentActivity}
+        generatedAt={dashboard.generatedAt}
+      />
     </div>
   );
 }
