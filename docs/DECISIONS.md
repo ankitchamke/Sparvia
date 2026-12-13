@@ -22,6 +22,12 @@ This document records specification discrepancies and implementation-level datab
 
 - `assertSafeIntegrationDatabaseEnv` in `src/lib/env.ts` requires an explicit `INTEGRATION_TEST_DATABASE_HOST`, refuses hosted Vercel/production runtimes, verifies `DATABASE_URL_UNPOOLED` matches `INTEGRATION_TEST_DATABASE_HOST`, verifies `DATABASE_URL` uses `-pooler.` on the same Neon endpoint base, and verifies both share the same database path. The project owner configures `INTEGRATION_TEST_DATABASE_HOST` to the active Neon development branch hostname.
 
+## 9. Authentication Loading Skeleton & Same-Origin Hardening (Phase 04-04)
+
+- **Sign-In Loading Experience (`src/components/sign-in-panel.tsx`):** Clerk's `<SignIn />` renders `null` until ClerkJS finishes loading on the client, causing vertical layout shift on page refresh. `SignInPanel` reserves `min-h-[416px]` and uses `@clerk/nextjs`'s `<ClerkLoading>`, `<ClerkLoaded>`, and `<ClerkFailed>` control components to show a non-interactive reduced-motion-safe skeleton during initialisation and a recovery prompt if Clerk fails to load.
+- **Mutation Origin Hardening (`src/app/api/demo/initialise/route.ts`):** `assertSameOrigin` rejects `sec-fetch-site: cross-site` and cross-origin `Referer` headers in addition to `Origin` mismatches.
+- **Minimal Playwright Foundation (`playwright.config.ts`, `tests/e2e/`):** Uses Chromium only against a dedicated local production server port (`3011`) with unauthenticated redirect/API/UI/viewport checks and zero fake sessions or stored credentials.
+
 ## 2. Incident Urgency & Schema Reconciliations
 
 - **Urgency enum (`normal | critical`):** Reconciles `PHASE-01-PRD.md` §10 (`urgent | critical`) with `PHASE-03-ARCHITECTURE.md` §03.6 (`normal | critical`). Stored value `normal` corresponds to the PRD's 15-minute urgent Wave 1 response window.

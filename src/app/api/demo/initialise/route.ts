@@ -4,15 +4,22 @@ import { ForbiddenError, toAuthErrorResponse } from "@/server/auth/errors";
 import { requireAuthenticatedUserId } from "@/server/auth/session";
 
 function assertSameOrigin(request: Request) {
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite === "cross-site") {
+    throw new ForbiddenError("Cross-site mutation rejected", "INVALID_ORIGIN");
+  }
+
   const origin = request.headers.get("origin");
-  if (!origin) {
+  const referer = request.headers.get("referer");
+  const candidate = origin ?? referer;
+  if (!candidate) {
     return;
   }
 
   const host = request.headers.get("host");
-  let originHost: string;
+  let candidateHost: string;
   try {
-    originHost = new URL(origin).host;
+    candidateHost = new URL(candidate).host;
   } catch {
     throw new ForbiddenError("Invalid request origin", "INVALID_ORIGIN");
   }
@@ -28,7 +35,7 @@ function assertSameOrigin(request: Request) {
     }
   }
 
-  if (!allowedHosts.has(originHost)) {
+  if (!allowedHosts.has(candidateHost)) {
     throw new ForbiddenError("Cross-origin mutation rejected", "INVALID_ORIGIN");
   }
 }

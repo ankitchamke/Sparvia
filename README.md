@@ -8,10 +8,10 @@ It is **not** a marketplace, inventory management system, or e-commerce applicat
 
 ## Current Implementation Status
 
-- **Current Phase:** Phase 04-03 — Authentication, Authorisation and Workspace Isolation
+- **Current Phase:** Phase 04-04 — Final Foundation Audit and Authentication Polish
 - **Active Branch:** `phase/04-foundation` (Git operations managed manually by the project owner)
-- **Implemented:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations tokens, reconciled specifications (`docs/`), Clerk authentication (`src/proxy.ts`, `/sign-in`, protected `/operations` verification shell), server-side RBAC and workspace isolation (`src/server/auth/`), idempotent demo provisioning (`POST /api/demo/initialise`), pooled `node-postgres` + Drizzle ORM 12-table schema, and unit + PostgreSQL integration test suites.
-- **Not Yet Implemented:** Full 5-business demo seeding/reset, domain services (Progressive Confirmation Cascade, guest response links, transactional reservations, Historical Evidence Memory), and operational UI screens.
+- **Implemented:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations tokens, reconciled specifications (`docs/`), Clerk authentication (`src/proxy.ts`, `/sign-in` with `<ClerkLoading>`/`<ClerkFailed>` polish, protected `/operations` verification shell), server-side RBAC and workspace isolation (`src/server/auth/`), idempotent demo provisioning (`POST /api/demo/initialise`), pooled `node-postgres` + Drizzle ORM 12-table schema, and unit, PostgreSQL integration, and minimal Playwright E2E test foundations.
+- **Not Yet Implemented:** Complete Operations Dashboard, business directory management, emergency incident creation, supplier discovery, Progressive Confirmation Cascade, guest response links, technical review, downtime comparison, transactional reservations, fulfilment, Historical Evidence Memory, full 5-business demo reset, and hosted deployment.
 
 ## Runtime Requirements
 
@@ -36,10 +36,12 @@ Drizzle Kit reads `DATABASE_URL_UNPOOLED` (via `@next/env` from `.env.local` / `
 npm run db:generate
 npm run db:check
 npm run db:migrate
+npm run test
 npm run test:integration
+npm run test:e2e
 ```
 
-> **Note:** `npm run db:migrate` applies generated migrations to Neon PostgreSQL via `DATABASE_URL_UNPOOLED`. `npm run test` executes offline deterministic unit tests only; `npm run test:integration` executes rollback-isolated PostgreSQL integrity and workspace-isolation tests against the configured development Neon branch and refuses to run unless `INTEGRATION_TEST_DATABASE_HOST` matches `DATABASE_URL_UNPOOLED` (owner-configured for the development branch).
+> **Note:** `npm run db:migrate` applies generated migrations to Neon PostgreSQL via `DATABASE_URL_UNPOOLED`. `npm run test` executes offline deterministic unit tests only; `npm run test:integration` executes rollback-isolated PostgreSQL tests against the configured development Neon branch (`INTEGRATION_TEST_DATABASE_HOST`); `npm run test:e2e` executes minimal Chromium Playwright checks against a local production build (`npm run build` first).
 
 ## Environment Variables
 

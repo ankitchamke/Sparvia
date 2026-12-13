@@ -1,4 +1,4 @@
-import { SignIn } from "@clerk/nextjs";
+import { SignInPanel } from "@/components/sign-in-panel";
 
 export default function SignInPage() {
   return (
@@ -51,7 +51,8 @@ export default function SignInPage() {
           <p className="text-sm leading-relaxed text-white/80">
             Emergency industrial spare-parts sourcing coordination. Coordinate
             urgent component enquiries, obtain fresh supplier confirmations,
-            compare downtime-aware offers, and hold verified replacement stock.
+            compare downtime-aware offers, and secure supplier-confirmed
+            replacement parts.
           </p>
         </div>
 
@@ -89,42 +90,7 @@ export default function SignInPage() {
             </p>
           </div>
 
-          <SignIn
-            path="/sign-in"
-            routing="path"
-            fallbackRedirectUrl="/operations"
-            appearance={{
-              variables: {
-                colorPrimary: "#166B60",
-                colorPrimaryForeground: "#FFFFFF",
-                colorBackground: "#FFFFFF",
-                colorForeground: "#182522",
-                colorMutedForeground: "#52635E",
-                colorInput: "#FFFFFF",
-                colorInputForeground: "#182522",
-                colorBorder: "#DCE3DF",
-                colorRing: "#166B60",
-                colorDanger: "#B42318",
-                borderRadius: "0.5rem",
-                fontFamily: "var(--font-geist-sans), ui-sans-serif, sans-serif",
-                fontFamilyButtons:
-                  "var(--font-geist-sans), ui-sans-serif, sans-serif",
-              },
-              elements: {
-                rootBox: "w-full",
-                cardBox: "w-full shadow-none border border-[#DCE3DF] rounded-xl",
-                card: "bg-[#FFFFFF] p-6 sm:p-7 shadow-none",
-                headerTitle: "text-[#182522] font-semibold text-base",
-                headerSubtitle: "text-[#52635E] text-xs",
-                formFieldLabel: "text-[#182522] text-xs font-medium",
-                formFieldInput:
-                  "h-10 border-[#DCE3DF] bg-[#FFFFFF] text-[#182522] text-sm rounded-lg focus:border-[#166B60] focus:ring-2 focus:ring-[#166B60]/20",
-                formButtonPrimary:
-                  "h-10 bg-[#166B60] hover:bg-[#10574E] text-[#FFFFFF] text-sm font-medium rounded-lg shadow-none",
-                footerAction: "hidden",
-              },
-            }}
-          />
+          <SignInPanel />
 
           <p className="font-mono text-xs text-text-secondary">
             Account onboarding is restricted to authorised demonstration

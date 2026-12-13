@@ -58,6 +58,32 @@ describe("Session identity boundary", () => {
       code: "INTERNAL_ERROR",
     });
   });
+
+  it("rejects cross-site and cross-origin requests on demo initialise endpoint", async () => {
+    const { POST } = await import("@/app/api/demo/initialise/route");
+
+    const crossSiteRes = await POST(
+      new Request("http://localhost:3000/api/demo/initialise", {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          "sec-fetch-site": "cross-site",
+        },
+      }),
+    );
+    expect(crossSiteRes.status).toBe(403);
+
+    const crossOriginRefererRes = await POST(
+      new Request("http://localhost:3000/api/demo/initialise", {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          referer: "https://evil.example/attack",
+        },
+      }),
+    );
+    expect(crossOriginRefererRes.status).toBe(403);
+  });
 });
 
 describe("Reconciled RBAC permission matrix", () => {

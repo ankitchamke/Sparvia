@@ -1,6 +1,6 @@
-# Sparvia — Roadmap (Foundation Snapshot)
+# Sparvia — Roadmap
 
-> **Status:** Foundation snapshot pending reconciliation with the complete Phase 01–03 specifications.
+> Reconciled against [PHASE-01-PRD.md](./baseline/PHASE-01-PRD.md), [PHASE-02-DESIGN.md](./baseline/PHASE-02-DESIGN.md), and [PHASE-03-ARCHITECTURE.md](./baseline/PHASE-03-ARCHITECTURE.md).
 
 ## Key Milestones
 
@@ -8,21 +8,21 @@
 - **Internal Completion Deadline:** 18 December 2026
 - **Submission Deadline:** 19 December 2026, 5 PM IST
 
-## Implementation Phases
+## Completed Phase 04 Foundation (`phase/04-foundation`)
 
-### Phase 04-01: Persistent Specifications and Application Foundation (Current)
-- **Git Branch:** `phase/04-foundation` (managed manually by project owner)
-- **Scope:**
-  - Verify Node.js 22 LTS and npm runtime
-  - Initialise clean Next.js App Router + TypeScript (strict) + Tailwind CSS v4 + ESLint scaffold (`sparvia`)
-  - Install only foundation dependencies plus `lucide-react`, `zod`, and `vitest`
-  - Establish `AGENTS.md`, `README.md`, and `docs/` foundation snapshots
-  - Configure Precision Operations design tokens and Geist typography
-  - Render minimal accessible technical verification page (no dashboards, auth, or operational workflows)
-  - Verify lint, typecheck, unit test, production build, and local rendering
+- **Phase 04-01 & 04-01B:** Next.js App Router scaffold, TypeScript strict mode, Tailwind CSS v4 Precision Operations design tokens, ESLint 9.39.5 alignment, and governance (`AGENTS.md`).
+- **Phase 04-02A & 04-02B:** Twelve-table Drizzle ORM schema, Neon pooled/direct connectivity, initial migration applied and verified against PostgreSQL integrity integration tests.
+- **Phase 04-03:** Clerk authentication (`src/proxy.ts`, `/sign-in`, protected `/operations` verification shell), server-side RBAC (`src/server/auth/`), workspace isolation, and advisory-locked idempotent demo workspace provisioning.
+- **Phase 04-04:** Final foundation audit, `<ClerkLoading>`/`<ClerkFailed>` sign-in skeleton and UI polish, same-origin hardening, and minimal Playwright E2E foundation (`tests/e2e/`).
 
-### Subsequent Phases (Deferred Pending Explicit Approval & Phase 01–03 Reconciliation)
-- **Database & Schema Layer:** Reconcile Phase 03 column-level specification, introduce `src/db/`, Drizzle ORM, Neon pooled/direct connections, and migrations across the 12 approved tables.
-- **Authentication & Workspace Isolation:** Introduce Clerk (`src/server/auth/`), workspace isolation, and server-side authorisation.
-- **Domain Services & Progressive Confirmation Cascade:** Introduce `src/server/services/`, deterministic supplier discovery, two-wave cascade, hashed guest tokens, offers, transactional reservations, and Historical Evidence Memory.
-- **Incident Workspace & Verification:** Introduce selected shadcn/ui components (`src/components/ui/`), feature UI (`src/features/`), integration tests (`tests/integration/`), and minimal Playwright end-to-end verification (`tests/e2e/`).
+## Next Implementation Phase: Phase 05 (Deferred Pending Owner Approval)
+
+Remaining P0 deliverables to be scheduled from Phase 05 onward:
+- Complete Operations Dashboard shell and sidebar navigation
+- Full five-business demonstration network seeding & `/api/demo/reset`
+- Business directory & capability management
+- Emergency incident creation & Incident Workspace
+- Deterministic supplier discovery & two-wave Progressive Confirmation Cascade
+- Scoped guest supplier response links & availability confirmations
+- Human technical compatibility review & downtime-aware offer comparison
+- Transactional reservations, fulfilment receipt, resolution outcomes, and Historical Evidence Memory

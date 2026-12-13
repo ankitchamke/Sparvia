@@ -8,13 +8,13 @@
 - **UI & Validation:** Tailwind CSS v4, Lucide React, Zod (`4.6.7`), selected shadcn/ui components (future phases).
 - **Database:** Neon PostgreSQL (`node-postgres` `pg` pooled runtime via `DATABASE_URL` in `src/db/index.ts`; direct connection via `DATABASE_URL_UNPOOLED` in `drizzle.config.ts`) and Drizzle ORM (`src/db/schema.ts`).
 - **Authentication & Authorisation:** Clerk (`@clerk/nextjs`, `ClerkProvider`, `src/proxy.ts`, catch-all `/sign-in`, server-side `auth()`), with Neon `business_memberships` and `workspaces` as the authoritative source of application permissions (`src/server/auth/`). No Clerk Organizations.
-- **Testing & Hosting:** Vitest (unit), minimal Playwright tests (future phase), Vercel restricted non-commercial demonstration deployment.
+- **Testing & Hosting:** Vitest (unit & integration), minimal Playwright Chromium foundation (`playwright.config.ts`, `tests/e2e/`), Vercel restricted non-commercial demonstration deployment.
 - **Excluded:** Supabase, Redis, AI APIs, separate backend deployments, background workers, paid schedulers, automated notification services, unnecessary client-side state libraries.
 
 ## 2. Repository Organisation
 
-- **Active Directories:** `src/app/`, `src/components/`, `src/db/` (`enums.ts`, `jsonb.ts`, `schema.ts`, `index.ts`), `src/lib/` (`foundation.ts`, `env.ts`), `src/server/auth/` (`errors.ts`, `permissions.ts`, `session.ts`, `workspace.ts`, `demo-provisioning.ts`), `src/proxy.ts`, `drizzle/`, `docs/`, `tests/unit/`, `tests/integration/`, `public/`.
-- **Reserved Future Directories:** `src/components/ui/`, `src/features/`, `src/server/services/`, `tests/e2e/`.
+- **Active Directories:** `src/app/`, `src/components/` (`demo-initialise-button.tsx`, `sign-in-panel.tsx`), `src/db/` (`enums.ts`, `jsonb.ts`, `schema.ts`, `index.ts`), `src/lib/` (`foundation.ts`, `env.ts`), `src/server/auth/` (`errors.ts`, `permissions.ts`, `session.ts`, `workspace.ts`, `demo-provisioning.ts`), `src/proxy.ts`, `drizzle/`, `docs/`, `tests/unit/`, `tests/integration/`, `tests/e2e/`, `public/`.
+- **Reserved Future Directories:** `src/components/ui/`, `src/features/`, `src/server/services/`.
 
 ## 3. Implemented Twelve-Table Schema (`src/db/schema.ts`)
 
