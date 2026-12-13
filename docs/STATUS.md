@@ -1,11 +1,35 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 06 — Task 06-01 & Task 06-01A (Deterministic Supplier Discovery & Bounded Policy Reconciliation)
-- **Phase Status:** Task 06-01 and Task 06-01A implemented and awaiting final owner review (Phase 05 completed and merged into `main`; Task 06-02+ not started)
+- **Current Phase:** Phase 06 — Task 06-02 (Secure Guest Token Infrastructure)
+- **Phase Status:** Task 06-01 and Task 06-01A owner-approved; Task 06-02 implemented and awaiting owner review (Task 06-03+ not started)
 - **Active Branch:** Phase 06 implementation branch (manually managed by the project owner)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
 
-## Task 06-01 & 06-01A Summary (Deterministic Supplier Discovery & Policy Reconciliation)
+## Task 06-02 Summary (Secure Guest Token Infrastructure)
+
+- **Cryptographic Foundation ([src/server/auth/guest-tokens.ts](file:///d:/Projects/Sparvia/src/server/auth/guest-tokens.ts)):**
+  - Generates `32`-byte (`256`-bit) cryptographically random tokens encoded as canonical `43`-character unpadded `base64url` strings (`generateGuestToken`, `generateGuestTokenPair`).
+  - Validates canonical representation (`isCanonicalGuestToken`, `parseCanonicalGuestToken`) rejecting malformed, empty, oversized, non-URL-safe, padded, and noncanonical trailing-bit encodings before hashing with SHA-256 (`hashGuestToken` -> `64`-char hex `token_hash`).
+  - Raw tokens are returned once at issuance/replacement and never persisted, logged, stored in `incident_events`, or echoed in errors.
+- **Issuance, Replacement & Scoped Revocation ([src/server/services/guest-tokens.ts](file:///d:/Projects/Sparvia/src/server/services/guest-tokens.ts)):**
+  - `issueEnquiryGuestToken` / `issueEnquiryGuestTokenInTx` / `issueEnquiryGuestTokenForAuthenticatedUser` enforce Clerk authentication, `enquiries:discover_dispatch`, workspace/requesting-business incident ownership, unarchived workspace, active requesting & supplier businesses, and valid enquiry/incident state (`purpose = 'enquiry_response'`, `reservation_id IS NULL`).
+  - Server-authoritative expiry (`computeEnquiryTokenExpiry`): `min(now + 24h, enquiry.expiresAt)` (never shortened by Wave 1 deadlines; rejected if `<= now`).
+  - Canonical lock order (`incidents -> enquiries -> guest_tokens` `FOR UPDATE`) serialises concurrent replacements and submissions so at most one unrevoked unused token remains active per enquiry, preserving `enquiries.status`, `sharedAt`, `openedAt`, and `expiresAt`.
+  - `revokeEnquiryGuestTokens` / `revokeEnquiryGuestTokensInTx` revoke unused active enquiry tokens without altering `used_at` rows or storing tokens/hashes in `guest_token_revoked` / `guest_token_issued` events.
+- **Read-Only Validation & Transactional Consumption Foundation:**
+  - `validateEnquiryGuestToken` operates without a Clerk session, leaves `used_at`, `opened_at`, `shared_at`, and `incident_events` untouched, enforces fail-closed ordering (format -> lookup -> purpose -> scope consistency -> workspace archived -> active businesses -> revoked -> incident closed -> enquiry cancelled -> expired -> `already_submitted`), and returns minimised context DTOs omitting `token_hash`, `downtime_rate_paise`, Clerk IDs, and competing offers.
+  - `lockAndValidateEnquiryTokenForMutationInTx`, `consumeLockedEnquiryGuestTokenInTx`, and `consumeEnquiryGuestTokenInTx` provide caller-owned transactional locking, expiry/revocation revalidation, and atomic conditional `UPDATE` (`WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > evaluatedAt`) ready for Task 06-04 response persistence.
+- **Future Guest HTTP/Browser Security & Unresolved Logging Notes:**
+  - Defined `GUEST_TOKEN_SECURITY_HEADERS` (`Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`) for future `/guest/[token]` and `/api/guest/*` routes. Future public routes still require rate-limiting/abuse controls and verification of platform/reverse-proxy/browser-history URL logging for path-based `/guest/[token]` links.
+- **Verification Results:**
+  - `npm run db:check`, `npx next typegen`, `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build` — passed.
+  - `npm run test` — **87/87** offline unit tests passed across 13 files (including `guest-tokens.test.ts`: 5, `supplier-discovery.test.ts`: 8).
+  - `npm run test:integration` — **33/33** Neon PostgreSQL integration tests passed across 8 files (including `guest-tokens.test.ts`: 5 with genuine multi-connection concurrency tests; `supplier-discovery.test.ts`: 4).
+  - `npm run test:e2e` (Playwright) — **not run** (backend-only Task 06-02; no routes, pages, or UI components modified).
+- **Deferred Beyond Task 06-02:**
+  - Cascade snapshot persistence (`cascade_candidates`), Wave 1 / Wave 2 initiation (`cascade_waves`, `enquiries`, `POST /api/incidents/[id]/discover`, `POST /api/incidents/[id]/dispatch`, `POST /api/incidents/[id]/evaluate`), operator link sharing endpoints (`POST /api/enquiries/[id]/link`, `POST /api/enquiries/[id]/share`), public guest supplier routes (`/guest/[token]`, `/api/guest/*`), offer technical review, comparison, reservations (`reservation_decision` tokens), fulfilment, resolution, Evidence Memory UI, and `/api/demo/reset`.
+
+## Approved Task 06-01 & 06-01A Summary (Deterministic Supplier Discovery & Policy Reconciliation)
 
 - **Implementation Scope ([src/lib/supplier-discovery.ts](file:///d:/Projects/Sparvia/src/lib/supplier-discovery.ts), [src/server/services/supplier-discovery.ts](file:///d:/Projects/Sparvia/src/server/services/supplier-discovery.ts)):**
   - Read-only, deterministic supplier discovery, scoring, explanation, and wave-preview service (`discoverSuppliersForIncident`, `discoverSuppliersForAuthenticatedUser`, `rankSuppliers`).
