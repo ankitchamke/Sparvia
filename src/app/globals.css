@@ -1,15 +1,56 @@
 @import "tailwindcss";
 
 :root {
-  /* Precision Operations palette */
+  /* Precision Operations core palette */
   --sparvia-petroleum: #102b2b;
+  --sparvia-petroleum-hover: #193a3a;
+  --sparvia-petroleum-active: #1f4848;
+  --sparvia-petroleum-border: rgba(255, 255, 255, 0.12);
+  --sparvia-petroleum-text: #ffffff;
+  --sparvia-petroleum-muted: #b6c7c2;
+
   --sparvia-signal-teal: #166b60;
+  --sparvia-teal-hover: #10574e;
   --sparvia-canvas: #f5f6f3;
   --sparvia-surface: #ffffff;
+  --sparvia-surface-muted: #edf1ee;
   --sparvia-text-primary: #182522;
   --sparvia-text-secondary: #52635e;
   --sparvia-border: #dce3df;
   --sparvia-signal-amber: #f2b544;
+
+  /* Precision Operations semantic status palette */
+  --sparvia-status-critical-fg: #b42318;
+  --sparvia-status-critical-bg: #feece9;
+  --sparvia-status-critical-border: rgba(180, 35, 24, 0.25);
+
+  --sparvia-status-warning-fg: #855400;
+  --sparvia-status-warning-bg: #fff3d6;
+  --sparvia-status-warning-border: rgba(133, 84, 0, 0.25);
+
+  --sparvia-status-confirmed-fg: #17633c;
+  --sparvia-status-confirmed-bg: #e5f4e9;
+  --sparvia-status-confirmed-border: rgba(23, 99, 60, 0.22);
+
+  --sparvia-status-info-fg: #24599b;
+  --sparvia-status-info-bg: #eaf1fc;
+  --sparvia-status-info-border: rgba(36, 89, 155, 0.22);
+
+  --sparvia-status-neutral-fg: #52635e;
+  --sparvia-status-neutral-bg: #edf1ee;
+  --sparvia-status-neutral-border: #dce3df;
+
+  /* Layout, radii & elevation tokens */
+  --sparvia-sidebar-width: 216px;
+  --sparvia-sidebar-collapsed-width: 64px;
+  --sparvia-topbar-height: 60px;
+
+  --sparvia-radius-button: 0.5rem; /* 8px */
+  --sparvia-radius-surface: 0.75rem; /* 12px */
+  --sparvia-radius-compact: 0.625rem; /* 10px */
+  --sparvia-transition-duration: 150ms;
+  --sparvia-shadow-surface: 0 1px 2px 0 rgba(16, 43, 43, 0.04);
+  --sparvia-shadow-overlay: 0 10px 28px -6px rgba(16, 43, 43, 0.16);
 
   /* Semantic tokens (Tailwind v4 & shadcn/ui compatible) */
   --background: var(--sparvia-canvas);
@@ -20,27 +61,46 @@
   --popover-foreground: var(--sparvia-text-primary);
   --primary: var(--sparvia-signal-teal);
   --primary-foreground: #ffffff;
-  --secondary: #e9eeeb;
+  --secondary: var(--sparvia-surface-muted);
   --secondary-foreground: var(--sparvia-text-primary);
-  --muted: #edf1ef;
+  --muted: var(--sparvia-surface-muted);
   --muted-foreground: var(--sparvia-text-secondary);
   --accent: var(--sparvia-signal-amber);
   --accent-foreground: var(--sparvia-text-primary);
+  --destructive: var(--sparvia-status-critical-fg);
+  --destructive-foreground: #ffffff;
   --border: var(--sparvia-border);
   --input: var(--sparvia-border);
   --ring: var(--sparvia-signal-teal);
-  --radius: 0.375rem;
+  --radius: 0.5rem;
 }
 
 @theme inline {
   --color-petroleum: var(--sparvia-petroleum);
+  --color-petroleum-hover: var(--sparvia-petroleum-hover);
+  --color-petroleum-active: var(--sparvia-petroleum-active);
+  --color-petroleum-muted: var(--sparvia-petroleum-muted);
+
   --color-signal-teal: var(--sparvia-signal-teal);
+  --color-teal-hover: var(--sparvia-teal-hover);
   --color-canvas: var(--sparvia-canvas);
   --color-surface: var(--sparvia-surface);
+  --color-surface-muted: var(--sparvia-surface-muted);
   --color-text-primary: var(--sparvia-text-primary);
   --color-text-secondary: var(--sparvia-text-secondary);
   --color-border-hairline: var(--sparvia-border);
   --color-signal-amber: var(--sparvia-signal-amber);
+
+  --color-status-critical-fg: var(--sparvia-status-critical-fg);
+  --color-status-critical-bg: var(--sparvia-status-critical-bg);
+  --color-status-warning-fg: var(--sparvia-status-warning-fg);
+  --color-status-warning-bg: var(--sparvia-status-warning-bg);
+  --color-status-confirmed-fg: var(--sparvia-status-confirmed-fg);
+  --color-status-confirmed-bg: var(--sparvia-status-confirmed-bg);
+  --color-status-info-fg: var(--sparvia-status-info-fg);
+  --color-status-info-bg: var(--sparvia-status-info-bg);
+  --color-status-neutral-fg: var(--sparvia-status-neutral-fg);
+  --color-status-neutral-bg: var(--sparvia-status-neutral-bg);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -56,6 +116,8 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -64,8 +126,29 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  color-scheme: light;
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Native <dialog> backdrop for mobile navigation sheet */
+dialog.sparvia-sheet::backdrop {
+  background-color: rgba(16, 43, 43, 0.56);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,0 +1,508 @@
+import type { TechnicalSpecs } from "@/db/jsonb";
+import { ELECTRICAL_PHASE_OPTIONS, formatPaiseAsInr } from "@/lib/incidents";
+import type {
+  AttentionClassification,
+  EventActorType,
+  IncidentEventType,
+  IncidentStatus,
+  IncidentUrgency,
+} from "@/lib/operations-dashboard";
+
+export const WORKFLOW_STAGE_DEFINITIONS = [
+  { id: "open", label: "Open" },
+  { id: "sourcing", label: "Sourcing" },
+  { id: "review", label: "Review" },
+  { id: "reservation", label: "Reservation" },
+  { id: "fulfilment", label: "Fulfilment" },
+  { id: "resolved", label: "Resolved" },
+] as const;
+
+export type WorkflowStageId = (typeof WORKFLOW_STAGE_DEFINITIONS)[number]["id"];
+export type WorkflowStageState =
+  | "completed"
+  | "current"
+  | "upcoming"
+  | "halted";
+
+export interface WorkflowStageItem {
+  id: WorkflowStageId;
+  label: string;
+  state: WorkflowStageState;
+  detail?: string;
+}
+
+export interface IncidentWorkflowProgress {
+  cancelled: boolean;
+  summaryLabel: string;
+  stages: WorkflowStageItem[];
+}
+
+export type IncidentResolutionOutcome =
+  | "resolved_through_network"
+  | "sourced_externally"
+  | "unresolved"
+  | "cancelled";
+
+export function formatResolutionOutcomeLabel(
+  outcome: IncidentResolutionOutcome | null | undefined,
+): string {
+  switch (outcome) {
+    case "resolved_through_network":
+      return "Resolved through network supplier";
+    case "sourced_externally":
+      return "Sourced externally";
+    case "unresolved":
+      return "Closed unresolved";
+    case "cancelled":
+      return "Request cancelled";
+    default:
+      return "Resolution recorded";
+  }
+}
+
+/**
+ * Exhaustively maps all 9 database incident statuses onto the 6-stage
+ * Precision Operations workflow progression without inventing transitions.
+ */
+export function getIncidentWorkflowStages(
+  status: IncidentStatus,
+  resolutionOutcome?: IncidentResolutionOutcome | null,
+): IncidentWorkflowProgress {
+  if (status === "cancelled" || resolutionOutcome === "cancelled") {
+    return {
+      cancelled: true,
+      summaryLabel: "Cancelled — sourcing stopped prior to resolution.",
+      stages: WORKFLOW_STAGE_DEFINITIONS.map((stage, index) => ({
+        id: stage.id,
+        label: stage.label,
+        state: index === 0 ? "completed" : "halted",
+        detail: index === 0 ? "Request logged" : undefined,
+      })),
+    };
+  }
+
+  let activeIndex = 0;
+  let activeDetail: string | undefined;
+  let resolvedViaNetwork = false;
+  let resolvedNonNetwork = false;
+  let summaryLabel = "";
+
+  switch (status) {
+    case "open":
+      activeIndex = 0;
+      activeDetail = "Awaiting supplier discovery";
+      summaryLabel = "Open — emergency request recorded, discovery not started.";
+      break;
+    case "sourcing":
+      activeIndex = 1;
+      activeDetail = "Supplier outreach active";
+      summaryLabel = "Sourcing — Progressive Confirmation Cascade in progress.";
+      break;
+    case "review":
+      activeIndex = 2;
+      activeDetail = "Technical review & comparison";
+      summaryLabel = "Review — evaluating supplier confirmations and compatibility.";
+      break;
+    case "reservation_pending":
+      activeIndex = 3;
+      activeDetail = "Hold pending supplier confirmation";
+      summaryLabel = "Reservation — awaiting supplier decision on component hold.";
+      break;
+    case "reserved":
+      activeIndex = 3;
+      activeDetail = "Hold accepted by supplier";
+      summaryLabel = "Reserved — component hold confirmed, ready for fulfilment.";
+      break;
+    case "fulfilment":
+      activeIndex = 4;
+      activeDetail = "Dispatch or collection underway";
+      summaryLabel = "Fulfilment — awaiting collection or delivery arrival.";
+      break;
+    case "received":
+      activeIndex = 4;
+      activeDetail = "Component received · Awaiting closure";
+      summaryLabel =
+        "Received — component arrived, awaiting line restoration confirmation.";
+      break;
+    case "resolved":
+      activeIndex = 5;
+      activeDetail = formatResolutionOutcomeLabel(resolutionOutcome);
+      summaryLabel = `Resolved — ${activeDetail.toLowerCase()}.`;
+      if (resolutionOutcome === "resolved_through_network") {
+        resolvedViaNetwork = true;
+      } else {
+        resolvedNonNetwork = true;
+      }
+      break;
+  }
+
+  const stages: WorkflowStageItem[] = WORKFLOW_STAGE_DEFINITIONS.map(
+    (stage, index) => {
+      if (resolvedViaNetwork) {
+        return {
+          id: stage.id,
+          label: stage.label,
+          state: "completed",
+          detail: index === 5 ? activeDetail : undefined,
+        };
+      }
+      if (resolvedNonNetwork) {
+        if (index === 0) {
+          return { id: stage.id, label: stage.label, state: "completed" };
+        }
+        if (index === 5) {
+          return {
+            id: stage.id,
+            label: stage.label,
+            state: "completed",
+            detail: activeDetail,
+          };
+        }
+        return {
+          id: stage.id,
+          label: stage.label,
+          state: "halted",
+          detail: index === 1 ? "Bypassed" : undefined,
+        };
+      }
+      if (index < activeIndex) {
+        return {
+          id: stage.id,
+          label: stage.label,
+          state: "completed",
+        };
+      }
+      if (index === activeIndex) {
+        return {
+          id: stage.id,
+          label: stage.label,
+          state: "current",
+          detail: activeDetail,
+        };
+      }
+      return {
+        id: stage.id,
+        label: stage.label,
+        state: "upcoming",
+      };
+    },
+  );
+
+  return {
+    cancelled: false,
+    summaryLabel,
+    stages,
+  };
+}
+
+export interface ElapsedDowntimeInput {
+  status: IncidentStatus;
+  downtimeStartedAt: Date;
+  resolvedAt: Date | null;
+  updatedAt: Date;
+  now: Date;
+}
+
+export interface ElapsedDowntimeInfo {
+  kind: "ongoing" | "resolved" | "cancelled";
+  elapsedMs: number;
+  endAt: Date;
+  isFutureStart: boolean;
+}
+
+/**
+ * Calculates deterministic downtime duration:
+ * - Active statuses count up to `now` (bounded at 0 for clock skew).
+ * - `resolved` stops at `resolvedAt ?? updatedAt`.
+ * - `cancelled` freezes at `resolvedAt ?? updatedAt` and is flagged `cancelled`
+ *   so the UI never represents it as ongoing or verified production downtime.
+ */
+export function computeElapsedDowntime({
+  status,
+  downtimeStartedAt,
+  resolvedAt,
+  updatedAt,
+  now,
+}: ElapsedDowntimeInput): ElapsedDowntimeInfo {
+  if (status === "resolved") {
+    const endAt = resolvedAt ?? updatedAt;
+    return {
+      kind: "resolved",
+      elapsedMs: Math.max(0, endAt.getTime() - downtimeStartedAt.getTime()),
+      endAt,
+      isFutureStart: downtimeStartedAt.getTime() > endAt.getTime(),
+    };
+  }
+
+  if (status === "cancelled") {
+    const endAt = resolvedAt ?? updatedAt;
+    return {
+      kind: "cancelled",
+      elapsedMs: Math.max(0, endAt.getTime() - downtimeStartedAt.getTime()),
+      endAt,
+      isFutureStart: downtimeStartedAt.getTime() > endAt.getTime(),
+    };
+  }
+
+  return {
+    kind: "ongoing",
+    elapsedMs: Math.max(0, now.getTime() - downtimeStartedAt.getTime()),
+    endAt: now,
+    isFutureStart: downtimeStartedAt.getTime() > now.getTime(),
+  };
+}
+
+export function formatElapsedClock(elapsedMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  const days = Math.floor(totalSeconds / 86_400);
+  const remAfterDays = totalSeconds % 86_400;
+  const hours = Math.floor(remAfterDays / 3_600);
+  const minutes = Math.floor((remAfterDays % 3_600) / 60);
+  const seconds = remAfterDays % 60;
+
+  const hhmmss = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  return days > 0 ? `${days}d ${hhmmss}` : hhmmss;
+}
+
+export function formatWholePaiseAsInr(paise: number): string {
+  const rupees = paise / 100;
+  return `₹${rupees.toLocaleString("en-IN", {
+    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export interface EstimatedDowntimeCostInfo {
+  kind: "unavailable" | "cancelled" | "explicit_zero" | "estimated";
+  estimatedPaise: number | null;
+  formattedTotal: string;
+  formattedRate: string;
+}
+
+/**
+ * Computes estimated accrued downtime cost using exact ES2017-safe integer
+ * paise arithmetic while strictly distinguishing `null` (unavailable), explicit
+ * `0`, positive estimated rate, and `cancelled` requests.
+ */
+export function computeEstimatedDowntimeCost(params: {
+  status: IncidentStatus;
+  downtimeRatePaise: number | null;
+  elapsedMs: number;
+}): EstimatedDowntimeCostInfo {
+  const { status, downtimeRatePaise, elapsedMs } = params;
+
+  if (downtimeRatePaise === null) {
+    return {
+      kind: "unavailable",
+      estimatedPaise: null,
+      formattedTotal: "Unavailable",
+      formattedRate: "Rate unavailable",
+    };
+  }
+
+  const formattedRate = formatPaiseAsInr(downtimeRatePaise);
+
+  if (status === "cancelled") {
+    return {
+      kind: "cancelled",
+      estimatedPaise: null,
+      formattedTotal: "Not tracked",
+      formattedRate,
+    };
+  }
+
+  if (downtimeRatePaise === 0) {
+    return {
+      kind: "explicit_zero",
+      estimatedPaise: 0,
+      formattedTotal: "₹0",
+      formattedRate,
+    };
+  }
+
+  const clampedMs = Math.max(0, Math.floor(elapsedMs));
+  const wholeHours = Math.floor(clampedMs / 3_600_000);
+  const remMs = clampedMs % 3_600_000;
+  const estimatedPaise =
+    wholeHours * downtimeRatePaise +
+    Math.floor((remMs * downtimeRatePaise) / 3_600_000);
+
+  return {
+    kind: "estimated",
+    estimatedPaise,
+    formattedTotal: formatWholePaiseAsInr(estimatedPaise),
+    formattedRate,
+  };
+}
+
+export interface RequiredArrivalInfo {
+  isOverdue: boolean;
+  overdueMs: number;
+}
+
+export function evaluateRequiredArrival(params: {
+  status: IncidentStatus;
+  requiredBy: Date;
+  now: Date;
+}): RequiredArrivalInfo {
+  const { status, requiredBy, now } = params;
+  if (status === "resolved" || status === "cancelled") {
+    return { isOverdue: false, overdueMs: 0 };
+  }
+  const overdueMs = Math.max(0, now.getTime() - requiredBy.getTime());
+  return {
+    isOverdue: now.getTime() > requiredBy.getTime(),
+    overdueMs,
+  };
+}
+
+const KNOWN_SPEC_LABELS: Readonly<Record<string, string>> = {
+  rated_power: "Rated power",
+  voltage: "Input voltage",
+  electrical_phase: "Electrical phase",
+};
+
+const KNOWN_SPEC_ORDER = new Map<string, number>([
+  ["rated_power", 0],
+  ["voltage", 1],
+  ["electrical_phase", 2],
+]);
+
+const UPPERCASE_SPEC_TOKENS = new Set([
+  "ac",
+  "dc",
+  "hp",
+  "ip",
+  "kw",
+  "kva",
+  "plc",
+  "rpm",
+  "vfd",
+]);
+
+function formatSpecKeyLabel(rawKey: string): string {
+  const known = KNOWN_SPEC_LABELS[rawKey];
+  if (known) return known;
+
+  const words = rawKey
+    .trim()
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .split(/[\s_-]+/)
+    .filter(Boolean);
+
+  if (words.length === 0) return rawKey;
+
+  return words
+    .map((word, index) => {
+      const lower = word.toLowerCase();
+      if (UPPERCASE_SPEC_TOKENS.has(lower)) {
+        return lower.toUpperCase();
+      }
+      if (index === 0) {
+        return lower.charAt(0).toUpperCase() + lower.slice(1);
+      }
+      return lower;
+    })
+    .join(" ");
+}
+
+function formatSpecValue(key: string, value: string | number | boolean): string {
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+  if (key === "electrical_phase" && typeof value === "string") {
+    const matched = ELECTRICAL_PHASE_OPTIONS.find(
+      (opt) => opt.value === value,
+    );
+    if (matched && matched.value !== "") {
+      return matched.label;
+    }
+  }
+  return String(value);
+}
+
+export interface FormattedTechnicalSpec {
+  key: string;
+  label: string;
+  value: string;
+}
+
+export function formatTechnicalSpecEntries(
+  technicalSpecs: TechnicalSpecs | null | undefined,
+): FormattedTechnicalSpec[] {
+  if (!technicalSpecs || typeof technicalSpecs !== "object") {
+    return [];
+  }
+
+  return Object.entries(technicalSpecs)
+    .filter(([, val]) => val !== undefined && val !== null && String(val).trim() !== "")
+    .sort(([keyA], [keyB]) => {
+      const rankA = KNOWN_SPEC_ORDER.get(keyA) ?? 99;
+      const rankB = KNOWN_SPEC_ORDER.get(keyB) ?? 99;
+      if (rankA !== rankB) return rankA - rankB;
+      return 0;
+    })
+    .map(([key, val]) => ({
+      key,
+      label: formatSpecKeyLabel(key),
+      value: formatSpecValue(key, val),
+    }));
+}
+
+export interface IncidentActivityItem {
+  id: string;
+  actorType: EventActorType;
+  eventType: IncidentEventType;
+  description: string;
+  createdAt: Date;
+}
+
+export interface IncidentWorkspaceDetail {
+  id: string;
+  reference: string;
+  componentName: string;
+  category: string;
+  manufacturer: string | null;
+  partNumber: string | null;
+  technicalSpecs: TechnicalSpecs;
+  machineName: string | null;
+  productionLine: string | null;
+  description: string | null;
+  quantity: number;
+  urgency: IncidentUrgency;
+  collectionPreference: "collection" | "delivery" | "either";
+  acceptAlternatives: boolean;
+  downtimeRatePaise: number | null;
+  requiredBy: Date;
+  downtimeStartedAt: Date;
+  status: IncidentStatus;
+  resolutionOutcome: IncidentResolutionOutcome | null;
+  resolvedAt: Date | null;
+  resolutionNotes: string | null;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export const TIMELINE_DEFAULT_LIMIT = 25;
+export const TIMELINE_EXPANDED_PAGE_SIZE = 100;
+
+export interface IncidentWorkspaceData {
+  generatedAt: Date;
+  incident: IncidentWorkspaceDetail;
+  requestingBusiness: {
+    id: string;
+    name: string;
+    industrialArea: string;
+    city: string;
+  } | null;
+  attention: AttentionClassification;
+  events: IncidentActivityItem[];
+  totalEventsCount: number;
+  hasMoreEvents: boolean;
+  showingAllEvents: boolean;
+  timelinePage: number;
+  timelineTotalPages: number;
+  timelineOffset: number;
+  hasCreationEvent: boolean;
+}

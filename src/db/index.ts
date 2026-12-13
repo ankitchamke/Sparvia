@@ -1,7 +1,10 @@
 import "server-only";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { getRequiredServerEnvVar } from "@/lib/env";
+import {
+  assertValidPostgresConnectionParams,
+  getRequiredServerEnvVar,
+} from "@/lib/env";
 import * as schema from "./schema";
 
 export type SparviaDatabase = NodePgDatabase<typeof schema>;
@@ -18,6 +21,7 @@ const globalForDb = globalThis as unknown as {
 export function getDbPool(): Pool {
   if (!globalForDb.sparviaPool) {
     const connectionString = getRequiredServerEnvVar("DATABASE_URL");
+    assertValidPostgresConnectionParams(connectionString, "DATABASE_URL");
     globalForDb.sparviaPool = new Pool({
       connectionString,
       max: 5,

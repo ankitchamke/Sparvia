@@ -163,8 +163,50 @@ export function assertSafeIntegrationDatabaseEnv(
     );
   }
 
+  assertValidPostgresConnectionParams(pooledRaw, "DATABASE_URL");
+  assertValidPostgresConnectionParams(directRaw, "DATABASE_URL_UNPOOLED");
+
+  const pooledSslMode = pooledUrl.searchParams.get("sslmode");
+  const directSslMode = directUrl.searchParams.get("sslmode");
+  if (!pooledSslMode || !directSslMode) {
+    throw new Error(
+      "DATABASE_URL and DATABASE_URL_UNPOOLED must specify an explicit sslmode parameter.",
+    );
+  }
+
   return {
     pooledConnectionString: pooledRaw,
     directConnectionString: directRaw,
   };
+}
+
+const INSECURE_SSL_MODES = new Set(["disable", "allow", "prefer"]);
+
+/**
+ * Validates PostgreSQL connection URL query formatting and TLS mode without
+ * logging or exposing credentials, hosts, or raw connection strings.
+ */
+export function assertValidPostgresConnectionParams(
+  rawUrl: string,
+  varName: "DATABASE_URL" | "DATABASE_URL_UNPOOLED" = "DATABASE_URL",
+): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`Invalid ${varName} connection URL format.`);
+  }
+
+  if (parsed.search.includes("??") || parsed.searchParams.has("?sslmode")) {
+    throw new Error(
+      `Malformed query delimiter in ${varName}: replace '??' with a single '?' before query parameters.`,
+    );
+  }
+
+  const sslMode = parsed.searchParams.get("sslmode")?.toLowerCase();
+  if (sslMode && INSECURE_SSL_MODES.has(sslMode)) {
+    throw new Error(
+      `Insecure sslmode in ${varName}: TLS certificate verification is required.`,
+    );
+  }
 }

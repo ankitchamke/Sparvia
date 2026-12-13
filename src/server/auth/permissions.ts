@@ -94,3 +94,39 @@ export function canInitialiseDemoWorkspace(
   }
   return allowlist.includes(userId);
 }
+
+/**
+ * Evaluates whether the verified Clerk user is permitted to view and access
+ * the Demo Controls utility route (`/demo`):
+ * - Requires DEMO_MODE === "true" and user allowlisted in DEMO_ADMIN_CLERK_IDS.
+ * - Allows access prior to demo workspace initialisation (membership === null)
+ *   or while operating inside the user's own non-archived demo workspace.
+ * - Fails closed for standard workspaces, other owners' workspaces, or conflicts.
+ */
+export function canAccessDemoControls(
+  clerkUserId: string | null | undefined,
+  membership: {
+    workspaceMode: "demo" | "standard";
+    workspaceOwnerClerkId: string;
+  } | null,
+  options: { contextConflict?: boolean } = {},
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (options.contextConflict) {
+    return false;
+  }
+
+  const userId = clerkUserId?.trim();
+  if (!userId || !canInitialiseDemoWorkspace(userId, env)) {
+    return false;
+  }
+
+  if (membership === null) {
+    return true;
+  }
+
+  return (
+    membership.workspaceMode === "demo" &&
+    membership.workspaceOwnerClerkId === userId
+  );
+}

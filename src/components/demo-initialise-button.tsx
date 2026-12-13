@@ -2,8 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 
-export function DemoInitialiseButton() {
+export interface DemoInitialiseButtonProps {
+  label?: string;
+  submittingLabel?: string;
+}
+
+export function DemoInitialiseButton({
+  label = "Initialise Demo Workspace",
+  submittingLabel = "Initialising Demo Workspace...",
+}: DemoInitialiseButtonProps = {}) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -40,21 +49,18 @@ export function DemoInitialiseButton() {
 
   return (
     <div className="space-y-3">
-      <button
+      <Button
         type="button"
         onClick={handleInitialise}
         disabled={isSubmitting}
-        className="inline-flex h-10 items-center justify-center rounded-lg bg-signal-teal px-4 text-sm font-medium text-white transition-colors hover:bg-[#10574E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {isSubmitting
-          ? "Initialising Demo Workspace..."
-          : "Initialise Demo Workspace"}
-      </button>
+        {isSubmitting ? submittingLabel : label}
+      </Button>
 
       {errorMessage ? (
         <p
           role="alert"
-          className="border border-[#B42318]/30 bg-[#FEECE9] px-3 py-2 text-xs text-[#B42318]"
+          className="rounded-lg border border-status-critical-fg/30 bg-status-critical-bg px-3 py-2 text-xs text-status-critical-fg"
         >
           {errorMessage}
         </p>
