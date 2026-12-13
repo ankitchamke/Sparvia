@@ -207,12 +207,26 @@ export function SidebarNav({
           ) : workspaceSummary ? (
             <div className="space-y-1.5">
               <div className="flex items-start justify-between gap-2">
-                <p
-                  className="truncate text-xs font-medium text-white"
-                  title={workspaceSummary.businessName}
-                >
-                  {workspaceSummary.businessName}
-                </p>
+                {isDrawer ? (
+                  <p className="text-xs font-medium leading-snug text-white break-words">
+                    {workspaceSummary.businessName}
+                  </p>
+                ) : (
+                  <Tooltip
+                    content={workspaceSummary.businessName}
+                    secondary={workspaceSummary.workspaceName}
+                    side="right"
+                    className="w-full min-w-0"
+                  >
+                    <span
+                      tabIndex={0}
+                      aria-label={`Business: ${workspaceSummary.businessName}, workspace ${workspaceSummary.workspaceName}`}
+                      className="block w-full truncate rounded-sm text-xs font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-amber"
+                    >
+                      {workspaceSummary.businessName}
+                    </span>
+                  </Tooltip>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] tracking-wide text-petroleum-muted uppercase">

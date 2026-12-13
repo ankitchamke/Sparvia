@@ -839,4 +839,208 @@ describe("Operations Dashboard PostgreSQL integration", () => {
       );
     });
   });
+
+  it("excludes >12 reservation_pending candidates with unexpired approved offers from filling Action Required and returns lower-ranked open incidents", async () => {
+    await withRollbackTx(async (db) => {
+      const now = new Date("2026-12-13T15:00:00Z");
+      const oneHourAgo = new Date("2026-12-13T14:00:00Z");
+      const future = new Date("2026-12-13T18:00:00Z");
+      const laterFuture = new Date("2026-12-13T21:00:00Z");
+      const opId = `user_op_res_buf_${randomUUID()}`;
+
+      const [ws] = await db
+        .insert(workspaces)
+        .values({ name: "Res Buffer WS", mode: "demo", ownerClerkId: opId })
+        .returning();
+
+      const [reqBiz, supBiz] = await db
+        .insert(businesses)
+        .values([
+          {
+            workspaceId: ws.id,
+            name: "Vidarbha Buffer Test",
+            businessType: "manufacturer",
+            industrialArea: "Hingna MIDC",
+            city: "Nagpur",
+          },
+          {
+            workspaceId: ws.id,
+            name: "Axiswell Buffer Supplier",
+            businessType: "dealer",
+            industrialArea: "Hingna MIDC",
+            city: "Nagpur",
+          },
+        ])
+        .returning();
+
+      const [mem] = await db
+        .insert(businessMemberships)
+        .values({
+          workspaceId: ws.id,
+          businessId: reqBiz.id,
+          clerkUserId: opId,
+          role: "operator",
+        })
+        .returning();
+
+      // Create 14 (> 12) critical reservation_pending incidents that each ALSO have an
+      // unexpired approved offer AND a pending unexpired reservation hold.
+      // Previously, the intermediate 12-row candidate query matched the approved offer
+      // before classifying them as waiting_external, starving later open incidents.
+      const pendingHoldValues = Array.from({ length: 14 }, (_, idx) => ({
+        workspaceId: ws.id,
+        requestingBusinessId: reqBiz.id,
+        reference: `SP-RP${String(idx + 1).padStart(2, "0")}`,
+        createdBy: opId,
+        componentName: `Hold Pending Drive ${idx + 1}`,
+        category: "drives",
+        quantity: 1,
+        urgency: "critical" as const,
+        collectionPreference: "either" as const,
+        requiredBy: future,
+        downtimeStartedAt: oneHourAgo,
+        status: "reservation_pending" as const,
+      }));
+
+      // Add 7 more critical sourcing incidents so total active > 20
+      const sourcingValues = Array.from({ length: 7 }, (_, idx) => ({
+        workspaceId: ws.id,
+        requestingBusinessId: reqBiz.id,
+        reference: `SP-SW${String(idx + 1).padStart(2, "0")}`,
+        createdBy: opId,
+        componentName: `Sourcing Waiting Motor ${idx + 1}`,
+        category: "motors",
+        quantity: 1,
+        urgency: "critical" as const,
+        collectionPreference: "either" as const,
+        requiredBy: future,
+        downtimeStartedAt: oneHourAgo,
+        status: "sourcing" as const,
+      }));
+
+      const insertedPending = await db
+        .insert(incidents)
+        .values(pendingHoldValues)
+        .returning();
+      const insertedSourcing = await db
+        .insert(incidents)
+        .values(sourcingValues)
+        .returning();
+
+      const all21 = [...insertedPending, ...insertedSourcing];
+      const waves = await db
+        .insert(cascadeWaves)
+        .values(
+          all21.map((inc) => ({
+            workspaceId: ws.id,
+            incidentId: inc.id,
+            waveNumber: 1,
+            status: "active" as const,
+            startedAt: oneHourAgo,
+            responseDeadline: future,
+          })),
+        )
+        .returning();
+
+      const insertedEnquiries = await db
+        .insert(enquiries)
+        .values(
+          all21.map((inc, idx) => ({
+            workspaceId: ws.id,
+            incidentId: inc.id,
+            waveId: waves[idx].id,
+            supplierBusinessId: supBiz.id,
+            status:
+              idx < insertedPending.length
+                ? ("responded" as const)
+                : ("awaiting_response" as const),
+            preparedAt: oneHourAgo,
+            respondedAt: idx < insertedPending.length ? oneHourAgo : null,
+            expiresAt: future,
+          })),
+        )
+        .returning();
+
+      const pendingEnquiries = insertedEnquiries.slice(
+        0,
+        insertedPending.length,
+      );
+      const insertedOffers = await db
+        .insert(offers)
+        .values(
+          insertedPending.map((inc, idx) => ({
+            workspaceId: ws.id,
+            enquiryId: pendingEnquiries[idx].id,
+            incidentId: inc.id,
+            supplierBusinessId: supBiz.id,
+            matchType: "exact" as const,
+            actualManufacturer: "SP Industrial",
+            actualPartNumber: "SP-VFD-075",
+            quantityConfirmed: 1,
+            unitPricePaise: 500_000,
+            transportCostPaise: 10_000,
+            etaMinutes: 45,
+            condition: "new" as const,
+            physicalStockConfirmed: true,
+            confirmedAt: oneHourAgo,
+            validUntil: laterFuture,
+            reviewStatus: "approved" as const,
+            reviewedBy: opId,
+            reviewedAt: oneHourAgo,
+          })),
+        )
+        .returning();
+
+      await db.insert(reservations).values(
+        insertedPending.map((inc, idx) => ({
+          workspaceId: ws.id,
+          incidentId: inc.id,
+          offerId: insertedOffers[idx].id,
+          quantity: 1,
+          agreedTotalPaise: 510_000,
+          status: "pending" as const,
+          requestedBy: opId,
+          requestedAt: oneHourAgo,
+          decisionDeadline: laterFuture,
+        })),
+      );
+
+      // Rank #22: lower priority normal open incident that MUST appear in Action Required
+      await db.insert(incidents).values({
+        workspaceId: ws.id,
+        requestingBusinessId: reqBiz.id,
+        reference: "SP-OPEN-AFTER14",
+        createdBy: opId,
+        componentName: "Lower Priority Open Coupling",
+        category: "couplings",
+        quantity: 1,
+        urgency: "normal",
+        collectionPreference: "either",
+        requiredBy: laterFuture,
+        downtimeStartedAt: oneHourAgo,
+        status: "open",
+      });
+
+      const ctx: AuthorisedWorkspaceContext = {
+        clerkUserId: opId,
+        workspaceId: ws.id,
+        workspaceName: ws.name,
+        workspaceMode: ws.mode,
+        workspaceOwnerClerkId: ws.ownerClerkId,
+        businessId: reqBiz.id,
+        businessName: reqBiz.name,
+        businessType: reqBiz.businessType,
+        membershipId: mem.id,
+        role: mem.role,
+      };
+
+      const data = await getOperationsDashboardData(ctx, db, { now });
+
+      expect(data.summary.activeIncidents).toBe(22);
+      expect(data.summary.awaitingResponse).toBe(21);
+      expect(data.actionRequired.map((a) => a.reference)).toEqual([
+        "SP-OPEN-AFTER14",
+      ]);
+    });
+  });
 });

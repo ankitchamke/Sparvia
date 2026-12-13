@@ -16,11 +16,109 @@ import type { AuthorisedWorkspaceContext } from "@/server/auth/workspace";
 
 const ACTIVE_INCIDENTS_LIMIT = 20;
 const ACTION_REQUIRED_LIMIT = 6;
-const ACTION_CANDIDATE_BUFFER_LIMIT = 12;
 const RECENT_ACTIVITY_LIMIT = 12;
 
 export interface OperationsDashboardOptions {
   now?: Date;
+}
+
+export function getIncidentSignalColumns(nowIso: string) {
+  return {
+    overdueActiveWavesCount: sql<number>`(
+        select count(*)::int from "cascade_waves" cw
+        where cw."workspace_id" = "incidents"."workspace_id"
+          and cw."incident_id" = "incidents"."id"
+          and cw."status" = 'active'
+          and cw."response_deadline" <= ${nowIso}::timestamptz
+      )`,
+    preparedEnquiriesCount: sql<number>`(
+        select count(*)::int from "enquiries" e
+        where e."workspace_id" = "incidents"."workspace_id"
+          and e."incident_id" = "incidents"."id"
+          and e."status" = 'prepared'
+      )`,
+    awaitingEnquiriesCount: sql<number>`(
+        select count(*)::int from "enquiries" e
+        where e."workspace_id" = "incidents"."workspace_id"
+          and e."incident_id" = "incidents"."id"
+          and e."status" = 'awaiting_response'
+          and e."expires_at" > ${nowIso}::timestamptz
+      )`,
+    pendingOffersCount: sql<number>`(
+        select count(*)::int from "offers" o
+        where o."workspace_id" = "incidents"."workspace_id"
+          and o."incident_id" = "incidents"."id"
+          and o."review_status" = 'pending'
+          and o."withdrawn_at" is null
+          and o."valid_until" > ${nowIso}::timestamptz
+      )`,
+    approvedFreshOffersCount: sql<number>`(
+        select count(*)::int from "offers" o
+        where o."workspace_id" = "incidents"."workspace_id"
+          and o."incident_id" = "incidents"."id"
+          and o."review_status" = 'approved'
+          and o."withdrawn_at" is null
+          and o."valid_until" > ${nowIso}::timestamptz
+      )`,
+    pendingUnexpiredReservationsCount: sql<number>`(
+        select count(*)::int from "reservations" r
+        where r."workspace_id" = "incidents"."workspace_id"
+          and r."incident_id" = "incidents"."id"
+          and r."status" = 'pending'
+          and r."decision_deadline" > ${nowIso}::timestamptz
+      )`,
+    pendingExpiredReservationsCount: sql<number>`(
+        select count(*)::int from "reservations" r
+        where r."workspace_id" = "incidents"."workspace_id"
+          and r."incident_id" = "incidents"."id"
+          and r."status" = 'pending'
+          and r."decision_deadline" <= ${nowIso}::timestamptz
+      )`,
+    acceptedReservationsCount: sql<number>`(
+        select count(*)::int from "reservations" r
+        where r."workspace_id" = "incidents"."workspace_id"
+          and r."incident_id" = "incidents"."id"
+          and r."status" = 'accepted'
+      )`,
+    dispatchedReservationsCount: sql<number>`(
+        select count(*)::int from "reservations" r
+        where r."workspace_id" = "incidents"."workspace_id"
+          and r."incident_id" = "incidents"."id"
+          and r."status" = 'dispatched'
+      )`,
+    receivedReservationsCount: sql<number>`(
+        select count(*)::int from "reservations" r
+        where r."workspace_id" = "incidents"."workspace_id"
+          and r."incident_id" = "incidents"."id"
+          and r."status" = 'received'
+      )`,
+  };
+}
+
+export function toIncidentSignals(row: {
+  overdueActiveWavesCount: number;
+  preparedEnquiriesCount: number;
+  awaitingEnquiriesCount: number;
+  pendingOffersCount: number;
+  approvedFreshOffersCount: number;
+  pendingUnexpiredReservationsCount: number;
+  pendingExpiredReservationsCount: number;
+  acceptedReservationsCount: number;
+  dispatchedReservationsCount: number;
+  receivedReservationsCount: number;
+}): IncidentSignals {
+  return {
+    hasOverdueActiveWave: row.overdueActiveWavesCount > 0,
+    preparedEnquiriesCount: row.preparedEnquiriesCount,
+    awaitingEnquiriesCount: row.awaitingEnquiriesCount,
+    pendingOffersCount: row.pendingOffersCount,
+    approvedFreshOffersCount: row.approvedFreshOffersCount,
+    pendingUnexpiredReservationsCount: row.pendingUnexpiredReservationsCount,
+    pendingExpiredReservationsCount: row.pendingExpiredReservationsCount,
+    acceptedReservationsCount: row.acceptedReservationsCount,
+    dispatchedReservationsCount: row.dispatchedReservationsCount,
+    receivedReservationsCount: row.receivedReservationsCount,
+  };
 }
 
 async function fetchActiveIncidentsWithSignals(
@@ -45,74 +143,7 @@ async function fetchActiveIncidentsWithSignals(
       downtimeStartedAt: incidents.downtimeStartedAt,
       downtimeRatePaise: incidents.downtimeRatePaise,
       createdAt: incidents.createdAt,
-      overdueActiveWavesCount: sql<number>`(
-        select count(*)::int from "cascade_waves" cw
-        where cw."workspace_id" = "incidents"."workspace_id"
-          and cw."incident_id" = "incidents"."id"
-          and cw."status" = 'active'
-          and cw."response_deadline" <= ${nowIso}::timestamptz
-      )`,
-      preparedEnquiriesCount: sql<number>`(
-        select count(*)::int from "enquiries" e
-        where e."workspace_id" = "incidents"."workspace_id"
-          and e."incident_id" = "incidents"."id"
-          and e."status" = 'prepared'
-      )`,
-      awaitingEnquiriesCount: sql<number>`(
-        select count(*)::int from "enquiries" e
-        where e."workspace_id" = "incidents"."workspace_id"
-          and e."incident_id" = "incidents"."id"
-          and e."status" = 'awaiting_response'
-          and e."expires_at" > ${nowIso}::timestamptz
-      )`,
-      pendingOffersCount: sql<number>`(
-        select count(*)::int from "offers" o
-        where o."workspace_id" = "incidents"."workspace_id"
-          and o."incident_id" = "incidents"."id"
-          and o."review_status" = 'pending'
-          and o."withdrawn_at" is null
-          and o."valid_until" > ${nowIso}::timestamptz
-      )`,
-      approvedFreshOffersCount: sql<number>`(
-        select count(*)::int from "offers" o
-        where o."workspace_id" = "incidents"."workspace_id"
-          and o."incident_id" = "incidents"."id"
-          and o."review_status" = 'approved'
-          and o."withdrawn_at" is null
-          and o."valid_until" > ${nowIso}::timestamptz
-      )`,
-      pendingUnexpiredReservationsCount: sql<number>`(
-        select count(*)::int from "reservations" r
-        where r."workspace_id" = "incidents"."workspace_id"
-          and r."incident_id" = "incidents"."id"
-          and r."status" = 'pending'
-          and r."decision_deadline" > ${nowIso}::timestamptz
-      )`,
-      pendingExpiredReservationsCount: sql<number>`(
-        select count(*)::int from "reservations" r
-        where r."workspace_id" = "incidents"."workspace_id"
-          and r."incident_id" = "incidents"."id"
-          and r."status" = 'pending'
-          and r."decision_deadline" <= ${nowIso}::timestamptz
-      )`,
-      acceptedReservationsCount: sql<number>`(
-        select count(*)::int from "reservations" r
-        where r."workspace_id" = "incidents"."workspace_id"
-          and r."incident_id" = "incidents"."id"
-          and r."status" = 'accepted'
-      )`,
-      dispatchedReservationsCount: sql<number>`(
-        select count(*)::int from "reservations" r
-        where r."workspace_id" = "incidents"."workspace_id"
-          and r."incident_id" = "incidents"."id"
-          and r."status" = 'dispatched'
-      )`,
-      receivedReservationsCount: sql<number>`(
-        select count(*)::int from "reservations" r
-        where r."workspace_id" = "incidents"."workspace_id"
-          and r."incident_id" = "incidents"."id"
-          and r."status" = 'received'
-      )`,
+      ...getIncidentSignalColumns(nowIso),
     })
     .from(incidents)
     .where(whereCondition)
@@ -125,39 +156,23 @@ async function fetchActiveIncidentsWithSignals(
     .limit(limit);
 
   return rows
-    .map((row) => {
-      const signals: IncidentSignals = {
-        hasOverdueActiveWave: row.overdueActiveWavesCount > 0,
-        preparedEnquiriesCount: row.preparedEnquiriesCount,
-        awaitingEnquiriesCount: row.awaitingEnquiriesCount,
-        pendingOffersCount: row.pendingOffersCount,
-        approvedFreshOffersCount: row.approvedFreshOffersCount,
-        pendingUnexpiredReservationsCount:
-          row.pendingUnexpiredReservationsCount,
-        pendingExpiredReservationsCount: row.pendingExpiredReservationsCount,
-        acceptedReservationsCount: row.acceptedReservationsCount,
-        dispatchedReservationsCount: row.dispatchedReservationsCount,
-        receivedReservationsCount: row.receivedReservationsCount,
-      };
-
-      return {
-        id: row.id,
-        reference: row.reference,
-        componentName: row.componentName,
-        machineName: row.machineName,
-        productionLine: row.productionLine,
-        partNumber: row.partNumber,
-        manufacturer: row.manufacturer,
-        quantity: row.quantity,
-        urgency: row.urgency,
-        status: row.status,
-        requiredBy: row.requiredBy,
-        downtimeStartedAt: row.downtimeStartedAt,
-        downtimeRatePaise: row.downtimeRatePaise,
-        createdAt: row.createdAt,
-        attention: classifyIncidentAttention(row.status, signals),
-      };
-    })
+    .map((row) => ({
+      id: row.id,
+      reference: row.reference,
+      componentName: row.componentName,
+      machineName: row.machineName,
+      productionLine: row.productionLine,
+      partNumber: row.partNumber,
+      manufacturer: row.manufacturer,
+      quantity: row.quantity,
+      urgency: row.urgency,
+      status: row.status,
+      requiredBy: row.requiredBy,
+      downtimeStartedAt: row.downtimeStartedAt,
+      downtimeRatePaise: row.downtimeRatePaise,
+      createdAt: row.createdAt,
+      attention: classifyIncidentAttention(row.status, toIncidentSignals(row)),
+    }))
     .sort(compareIncidentsForPriority);
 }
 
@@ -240,8 +255,10 @@ export async function getOperationsDashboardData(
   );
 
   // When more than ACTIVE_INCIDENTS_LIMIT active incidents exist, query the
-  // full eligible population for potentially operator-actionable candidates so
-  // higher-ranked waiting-external records never hide actionable incidents.
+  // full eligible population using the exact SQL equivalence of
+  // `classifyIncidentAttention === "operator_action"` so higher-ranked
+  // waiting-external records (including `reservation_pending` with fresh offers)
+  // never fill an intermediate buffer and hide genuinely actionable incidents.
   const totalActiveCount = summaryRow?.activeIncidents ?? activeIncidents.length;
   let actionSource = activeIncidents;
 
@@ -249,15 +266,7 @@ export async function getOperationsDashboardData(
     const actionableScopeWhere = and(
       activeScopeWhere,
       sql`(
-        "incidents"."status" not in ('sourcing', 'reservation_pending')
-        or exists (
-          select 1 from "offers" o
-          where o."workspace_id" = "incidents"."workspace_id"
-            and o."incident_id" = "incidents"."id"
-            and o."review_status" in ('pending', 'approved')
-            and o."withdrawn_at" is null
-            and o."valid_until" > ${nowIso}::timestamptz
-        )
+        "incidents"."status" in ('open', 'reserved', 'fulfilment', 'received')
         or exists (
           select 1 from "reservations" r
           where r."workspace_id" = "incidents"."workspace_id"
@@ -271,21 +280,42 @@ export async function getOperationsDashboardData(
             )
         )
         or (
-          "incidents"."status" = 'sourcing'
+          "incidents"."status" <> 'reservation_pending'
+          and not exists (
+            select 1 from "reservations" r
+            where r."workspace_id" = "incidents"."workspace_id"
+              and r."incident_id" = "incidents"."id"
+              and r."status" = 'pending'
+              and r."decision_deadline" > ${nowIso}::timestamptz
+          )
           and (
-            not exists (
-              select 1 from "enquiries" e
-              where e."workspace_id" = "incidents"."workspace_id"
-                and e."incident_id" = "incidents"."id"
-                and e."status" = 'awaiting_response'
-                and e."expires_at" > ${nowIso}::timestamptz
-            )
+            "incidents"."status" = 'review'
             or exists (
-              select 1 from "cascade_waves" cw
-              where cw."workspace_id" = "incidents"."workspace_id"
-                and cw."incident_id" = "incidents"."id"
-                and cw."status" = 'active'
-                and cw."response_deadline" <= ${nowIso}::timestamptz
+              select 1 from "offers" o
+              where o."workspace_id" = "incidents"."workspace_id"
+                and o."incident_id" = "incidents"."id"
+                and o."review_status" in ('pending', 'approved')
+                and o."withdrawn_at" is null
+                and o."valid_until" > ${nowIso}::timestamptz
+            )
+            or (
+              "incidents"."status" = 'sourcing'
+              and (
+                not exists (
+                  select 1 from "enquiries" e
+                  where e."workspace_id" = "incidents"."workspace_id"
+                    and e."incident_id" = "incidents"."id"
+                    and e."status" = 'awaiting_response'
+                    and e."expires_at" > ${nowIso}::timestamptz
+                )
+                or exists (
+                  select 1 from "cascade_waves" cw
+                  where cw."workspace_id" = "incidents"."workspace_id"
+                    and cw."incident_id" = "incidents"."id"
+                    and cw."status" = 'active'
+                    and cw."response_deadline" <= ${nowIso}::timestamptz
+                )
+              )
             )
           )
         )
@@ -296,7 +326,7 @@ export async function getOperationsDashboardData(
       db,
       actionableScopeWhere,
       nowIso,
-      ACTION_CANDIDATE_BUFFER_LIMIT,
+      ACTION_REQUIRED_LIMIT,
     );
   }
 

@@ -76,4 +76,48 @@ test.describe("Phase 05-01 application shell route boundaries and auth regressio
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test("mobile Chromium emulation produces zero hydration warnings or console errors", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+
+    const hydrationWarnings: string[] = [];
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+
+    page.on("console", (msg) => {
+      const text = msg.text();
+      if (/hydrat/i.test(text)) {
+        hydrationWarnings.push(text);
+      }
+      if (msg.type() === "error") {
+        consoleErrors.push(text);
+      }
+    });
+    page.on("pageerror", (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await page.goto("/sign-in");
+    await expect(
+      page.getByRole("heading", { name: "Operator Sign In" }),
+    ).toBeVisible();
+
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+    expect(hydrationWarnings).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+
+    await context.close();
+  });
 });
