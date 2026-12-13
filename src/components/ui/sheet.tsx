@@ -8,6 +8,7 @@ export interface SheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   ariaLabel: string;
+  side?: "left" | "bottom";
   children: ReactNode;
   className?: string;
 }
@@ -22,6 +23,7 @@ export function Sheet({
   open,
   onOpenChange,
   ariaLabel,
+  side = "left",
   children,
   className,
 }: SheetProps) {
@@ -71,7 +73,10 @@ export function Sheet({
       onCancel={handleCancel}
       onClick={handleBackdropClick}
       className={cn(
-        "sparvia-sheet fixed inset-y-0 left-0 m-0 h-dvh max-h-dvh w-[280px] max-w-[85vw] border-r border-white/12 bg-petroleum p-0 text-white shadow-[var(--sparvia-shadow-overlay)] open:flex open:flex-col",
+        "sparvia-sheet fixed m-0 p-0 shadow-[var(--sparvia-shadow-overlay)] open:flex open:flex-col",
+        side === "bottom"
+          ? "inset-x-0 top-auto bottom-0 max-h-[90dvh] w-full max-w-full rounded-t-xl border-t border-border bg-surface text-text-primary"
+          : "inset-y-0 left-0 h-dvh max-h-dvh w-[280px] max-w-[85vw] border-r border-white/12 bg-petroleum text-white",
         className,
       )}
     >

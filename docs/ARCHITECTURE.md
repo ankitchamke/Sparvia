@@ -13,8 +13,7 @@
 
 ## 2. Repository Organisation
 
-- **Active Directories:** `src/app/`, `src/components/` (`demo-initialise-button.tsx`, `sign-in-panel.tsx`), `src/db/` (`enums.ts`, `jsonb.ts`, `schema.ts`, `index.ts`), `src/lib/` (`foundation.ts`, `env.ts`), `src/server/auth/` (`errors.ts`, `permissions.ts`, `session.ts`, `workspace.ts`, `demo-provisioning.ts`), `src/proxy.ts`, `drizzle/`, `docs/`, `tests/unit/`, `tests/integration/`, `tests/e2e/`, `public/`.
-- **Reserved Future Directories:** `src/components/ui/`, `src/features/`, `src/server/services/`.
+- **Active Directories:** `src/app/` (`(workspace)/` operational shell & routes, `api/demo/initialise`, `api/incidents`), `src/components/` (`ui/`, `shell/`, `operations/`, `network/`, `incidents/`, `demo-initialise-button.tsx`, `sign-in-panel.tsx`), `src/db/` (`enums.ts`, `jsonb.ts`, `schema.ts`, `index.ts`), `src/lib/` (`foundation.ts`, `env.ts`, `cn.ts`, `navigation.ts`, `operations-dashboard.ts`, `business-network.ts`, `incidents.ts`), `src/server/auth/` (`errors.ts`, `permissions.ts`, `request-origin.ts`, `session.ts`, `shell-context.ts`, `workspace.ts`, `demo-provisioning.ts`), `src/server/services/` (`operations-dashboard.ts`, `business-network.ts`, `incidents.ts`), `src/proxy.ts`, `drizzle/`, `docs/`, `tests/unit/`, `tests/integration/`, `tests/e2e/`, `public/`.
 
 ## 3. Implemented Twelve-Table Schema (`src/db/schema.ts`)
 
@@ -45,6 +44,12 @@
   - Public: `/sign-in(.*)`, `/guest(.*)`, `/api/guest(.*)` (future scoped guest token routes, currently unimplemented), and static assets.
   - Root `/`: dynamic server redirect (`/operations` when authenticated, `/sign-in` when unauthenticated).
   - Protected: `/operations`, `/incidents(.*)`, `/network(.*)`, `/evidence`, `/demo`, `/api/*` (except `/api/guest/*`), and any unknown application route (`401` JSON for unauthenticated `/api/*`, redirect to `/sign-in` for pages).
-- **Minimal Demo Provisioning (`POST /api/demo/initialise`):**
-  - Requires same-origin request check, verified Clerk `auth().userId`, `DEMO_MODE === "true"`, and `userId` in `DEMO_ADMIN_CLERK_IDS` (empty allowlist denies all).
-  - Uses a PostgreSQL transaction with `pg_advisory_xact_lock(hashtext('sparvia_demo_init'), hashtext(userId))` to idempotently create or reuse one isolated demo `workspaces` row, one `Aster Engineering` business, and one `operator` membership (`201` created, `200` existing, `409` if duplicate active demo workspaces exist). Does not implement `/api/demo/reset` or full 5-business seeding.
+- **Demo Provisioning & Nagpur Reconciliation (`POST /api/demo/initialise`):**
+  - Requires same-origin request check (`assertSameOrigin`), verified Clerk `auth().userId`, `DEMO_MODE === "true"`, and `userId` in `DEMO_ADMIN_CLERK_IDS` (empty allowlist denies all).
+  - Uses a PostgreSQL transaction with `pg_advisory_xact_lock(hashtext('sparvia_demo_init'), hashtext(userId))` to idempotently provision or reconcile the five-business Nagpur demonstration network (`Vidarbha Precision Engineering`, `Central India Packaging Works`, `Axiswell Industrial Components`, `Orange City Automation & Controls`, `Mechora Industrial Services`) and their capabilities (`201` created, `200` existing, `409` on duplicate/conflicting records). Does not implement `/api/demo/reset` or incident seeding.
+
+## 6. Emergency Request Creation Contract (`Phase 05-04`)
+
+- **Endpoint & Service:** `POST /api/incidents` (`src/app/api/incidents/route.ts`) delegates to `createEmergencyIncident` (`src/server/services/incidents.ts`) with `assertSameOrigin`, `requireAuthenticatedUserId()`, `requireAuthorisedContext()`, and `assertPermission(ctx.role, "incidents:create")`.
+- **Validation & Normalisation (`src/lib/incidents.ts`):** `CreateIncidentInputSchema` (`z.strictObject`) rejects unexpected/server-owned keys; converts optional blank fields to `null`; normalises `partNumber` via `normalisePartNumber` (trim, uppercase, strips spaces/hyphens only); validates `technicalSpecs` against `TechnicalSpecsSchema` (<= 20 keys, rejecting prototype keys); parses `downtimeRateInr` to integer paise using exact integer string arithmetic (`parseInrToPaise`: blank -> `null`, `"0"` -> `0`, max `2,147,483,647` paise); and converts client-local `datetime-local` values to ISO UTC timestamps validated against the server clock (`requiredBy > now`, `requiredBy > downtimeStartedAt`).
+- **Transaction, Reference & Idempotency:** Inside one `db.transaction`, verifies active business and unarchived workspace, acquires `pg_advisory_xact_lock(hashtext('sparvia_inc_create'), hashtext(workspaceId:businessId:clientSubmissionId))`, checks `(workspaceId, requestingBusinessId, event_type='incident_created', payload->>'submissionId')` for retries (`200` on identical `payloadHash`, `409` on mismatch), inserts `incidents` (`status='open'`, `version=1`) with cryptographic `SP-XXXXXX` references and per-attempt PostgreSQL `SAVEPOINT` collision retry (`23505` on `incidents_workspace_reference_uidx`), and inserts the matching `incident_events` (`incident_created`) row atomically.

@@ -24,6 +24,17 @@ test.describe("Phase 05-01 application shell route boundaries and auth regressio
     });
   }
 
+  test("unauthenticated POST /api/incidents returns 401", async ({ request }) => {
+    const response = await request.post("/api/incidents", {
+      data: {},
+    });
+    expect(response.status()).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: "Authentication required",
+      code: "UNAUTHENTICATED",
+    });
+  });
+
   test("sign-in screen renders cleanly with zero console errors across required viewports", async ({
     page,
   }) => {
