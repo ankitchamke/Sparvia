@@ -28,6 +28,18 @@ This document records specification discrepancies and implementation-level datab
 - **Mutation Origin Hardening (`src/app/api/demo/initialise/route.ts`):** `assertSameOrigin` rejects `sec-fetch-site: cross-site` and cross-origin `Referer` headers in addition to `Origin` mismatches.
 - **Minimal Playwright Foundation (`playwright.config.ts`, `tests/e2e/`):** Uses Chromium only against a dedicated local production server port (`3011`) with unauthenticated redirect/API/UI/viewport checks and zero fake sessions or stored credentials.
 
+## 10. Application Shell Route Grouping, Native Dialog Sheet & Demo Visibility (Phase 05-01)
+
+- **Route-Group Isolation (`src/app/(workspace)/layout.tsx`):** Authenticated workspace views share a single server-rendered `(workspace)` route group without altering URLs (`/operations`, `/incidents`, `/incidents/new`, `/incidents/[id]`, `/network`, `/network/[id]`, `/evidence`, `/demo`), ensuring `/sign-in` and future `/guest/[token]` routes remain outside the authenticated shell.
+- **Native `<dialog>` Mobile Navigation Sheet (`src/components/ui/sheet.tsx`):** Implemented the mobile navigation drawer using native `<dialog>.showModal()` for browser-enforced focus trapping, inert background isolation, `Escape` dismissal, and focus restoration without adding third-party dialog packages.
+- **Authorisation-Aware Navigation (`src/lib/navigation.ts`, `src/server/auth/permissions.ts`):** `canAccessDemoControls` restricts `/demo` navigation visibility and route access to allowlisted `DEMO_ADMIN_CLERK_IDS` when `DEMO_MODE === "true"` (and only when uninitialised or inside that owner's non-archived demo workspace). Requester-only navigation (`Incidents`, `Evidence Memory`) is omitted for `admin` memberships and disabled when active workspace membership is missing, while every protected page enforces `WorkspaceAccessGuard` server-side.
+
+## 11. Root Error Boundary, Connection-String Guard & Demo Workspace Labelling (Phase 05-01A)
+
+- **Root Segment Error Boundary (`src/app/error.tsx`):** Because `src/app/(workspace)/error.tsx` only catches errors inside child pages and cannot catch errors thrown by `src/app/(workspace)/layout.tsx`, `src/app/error.tsx` sits at the parent root segment (inside `RootLayout`'s `ClerkProvider`) to catch infrastructure/database failures from `getWorkspaceShellContext()` without suppressing errors or masquerading as missing membership.
+- **TLS & Query Delimiter Validation (`src/lib/env.ts`, `src/db/index.ts`):** `assertValidPostgresConnectionParams` rejects malformed `??` query delimiters and insecure `sslmode` values (`disable`, `allow`, `prefer`) without exposing connection strings or credentials, preserving `sslmode=verify-full`.
+- **Demo Workspace Badge Scope (`src/lib/navigation.ts`, `src/app/(workspace)/layout.tsx`):** `DemoBadge` in the workspace top bar and `/operations` reflects `workspaceMode === "demo"` via `isDemoWorkspaceContext` rather than the global `DEMO_MODE` flag, preventing standard workspaces and unassigned users from being labelled as demo workspaces.
+
 ## 2. Incident Urgency & Schema Reconciliations
 
 - **Urgency enum (`normal | critical`):** Reconciles `PHASE-01-PRD.md` §10 (`urgent | critical`) with `PHASE-03-ARCHITECTURE.md` §03.6 (`normal | critical`). Stored value `normal` corresponds to the PRD's 15-minute urgent Wave 1 response window.

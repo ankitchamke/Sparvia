@@ -15,14 +15,15 @@
 - **Phase 04-03:** Clerk authentication (`src/proxy.ts`, `/sign-in`, protected `/operations` verification shell), server-side RBAC (`src/server/auth/`), workspace isolation, and advisory-locked idempotent demo workspace provisioning.
 - **Phase 04-04:** Final foundation audit, `<ClerkLoading>`/`<ClerkFailed>` sign-in skeleton and UI polish, same-origin hardening, and minimal Playwright E2E foundation (`tests/e2e/`).
 
-## Next Implementation Phase: Phase 05 (Deferred Pending Owner Approval)
+## Phase 05 — Operational Workspace & Sourcing Workflows (In Progress)
 
-Remaining P0 deliverables to be scheduled from Phase 05 onward:
-- Complete Operations Dashboard shell and sidebar navigation
-- Full five-business demonstration network seeding & `/api/demo/reset`
-- Business directory & capability management
-- Emergency incident creation & Incident Workspace
-- Deterministic supplier discovery & two-wave Progressive Confirmation Cascade
-- Scoped guest supplier response links & availability confirmations
-- Human technical compatibility review & downtime-aware offer comparison
-- Transactional reservations, fulfilment receipt, resolution outcomes, and Historical Evidence Memory
+- **Task 05-01 — Design System & Premium Application Shell:** Implemented (Precision Operations tokens, `src/components/ui/` primitives, `WorkspaceShell`, `SidebarNav`, `60px` top bar, responsive `216px`/`64px`/mobile `<dialog>` sheet navigation, role- & permission-aware navigation, and integrated route placeholders; authenticated visual review pending manual Clerk sign-in).
+- **Task 05-02 — Operations Dashboard:** Pending.
+- **Remaining P0 Phase 05 Deliverables (Pending):**
+  - Full five-business demonstration network seeding & `/api/demo/reset`
+  - Business directory & capability management
+  - Emergency incident creation & Incident Workspace
+  - Deterministic supplier discovery & two-wave Progressive Confirmation Cascade
+  - Scoped guest supplier response links & availability confirmations
+  - Human technical compatibility review & downtime-aware offer comparison
+  - Transactional reservations, fulfilment receipt, resolution outcomes, and Historical Evidence Memory

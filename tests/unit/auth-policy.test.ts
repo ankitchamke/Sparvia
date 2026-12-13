@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { assertSafeIntegrationDatabaseEnv, parseDemoMode } from "@/lib/env";
+import {
+  assertSafeIntegrationDatabaseEnv,
+  assertValidPostgresConnectionParams,
+  parseDemoMode,
+} from "@/lib/env";
 import {
   ConflictError,
   ForbiddenError,
@@ -214,5 +218,33 @@ describe("Demo allowlist and integration database safeguards", () => {
       pooledConnectionString: validEnv.DATABASE_URL,
       directConnectionString: validEnv.DATABASE_URL_UNPOOLED,
     });
+
+    expect(() =>
+      assertSafeIntegrationDatabaseEnv({
+        ...validEnv,
+        DATABASE_URL:
+          "postgresql://user:secret_pass@ep-dev-123-pooler.ap-southeast-1.aws.neon.tech/neondb??sslmode=verify-full&channel_binding=require",
+      }),
+    ).toThrow(/Malformed query delimiter/);
+
+    expect(() =>
+      assertValidPostgresConnectionParams(
+        "postgresql://user:secret_pass@ep-dev-123-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=disable",
+        "DATABASE_URL",
+      ),
+    ).toThrow(/Insecure sslmode/);
+
+    // Verify secret values are never included in validation error messages
+    let capturedMessage = "";
+    try {
+      assertValidPostgresConnectionParams(
+        "postgresql://user:super_secret_token_999@ep-dev-123.aws.neon.tech/neondb??sslmode=verify-full",
+        "DATABASE_URL",
+      );
+    } catch (err) {
+      capturedMessage = err instanceof Error ? err.message : String(err);
+    }
+    expect(capturedMessage).not.toContain("super_secret_token_999");
+    expect(capturedMessage).not.toContain("ep-dev-123");
   });
 });

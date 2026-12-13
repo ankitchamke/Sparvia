@@ -1,28 +1,54 @@
 # Sparvia — Design Specification
 
-> Reconciled against [PHASE-02-DESIGN.md](./baseline/PHASE-02-DESIGN.md). Operational UI screens remain deferred beyond Phase 04-03.
+> Reconciled against [PHASE-02-DESIGN.md](./baseline/PHASE-02-DESIGN.md). Operational business workflows remain deferred to Phase 05-02+.
 
 ## 1. Design System: Precision Operations (`PHASE-02-DESIGN.md` §02.4)
 
-### Core & Semantic Palette
-- **Core Colours:** Petroleum `#102B2B`, Signal Teal `#166B60` (Hover `#10574E`), Canvas `#F5F6F3`, Surface `#FFFFFF`, Surface Muted `#EDF1EE`, Text Primary `#182522`, Text Secondary `#52635E`, Border `#DCE3DF`, Signal Amber `#F2B544`.
+### Core & Semantic Palette (`src/app/globals.css`)
+- **Core Colours:** Petroleum (`#102B2B`, hover `#193A3A`, active `#1F4848`), Signal Teal (`#166B60`, hover `#10574E`), Canvas (`#F5F6F3`), Surface (`#FFFFFF`), Surface Muted (`#EDF1EE`), Text Primary (`#182522`), Text Secondary (`#52635E`), Border (`#DCE3DF`), Signal Amber (`#F2B544`).
 - **Semantic Colours:** Critical/rejected (`#B42318` / `#FEECE9`), Waiting/attention (`#855400` / `#FFF3D6`), Confirmed/resolved (`#17633C` / `#E5F4E9`), Information (`#24599B` / `#EAF1FC`), Unknown/inactive (`#52635E` / `#EDF1EE`).
-- **Rule:** Green must never imply an uncontacted supplier has live stock, and alternative parts must never show approval indicators before human technical review.
+- **Rule:** Green must never imply an uncontacted supplier has live stock, and alternative parts must never show approval indicators before human technical review. Status indicators must pair text/iconography with colour rather than relying on colour alone.
 
-### Typography & Layout
-- **Fonts:** Geist Sans (UI) and Geist Mono (technical identifiers, timers, quantities, financial figures).
-- **Constraints:** Light workspace with deep petroleum navigation, compact hierarchy, Lucide React icons (no emoji), 1 px borders, minimal shadows; gradients, glassmorphism, dark-mode toggle, and marketing hero compositions are excluded.
+### Typography, Spacing & Layout Tokens
+- **Fonts:** Geist Sans (`--font-geist-sans`) for primary UI and Geist Mono (`--font-geist-mono`) for technical identifiers, breadcrumbs/eyebrows, timers, quantities, and financial figures.
+- **Layout Defaults:** Desktop sidebar `216px`, collapsed/tablet rail `64px`, top bar `60px`, responsive main padding (`16px` mobile, `24px–32px` tablet/desktop), standard input height `40px` (`48px` below `768px`), button radius `8px`, surface radius `10px–12px`, `1px` borders, minimal surface/overlay shadows, `150ms` transitions with `@media (prefers-reduced-motion: reduce)` override.
+- **Constraints:** Light workspace with deep petroleum navigation, compact hierarchy, Lucide React icons (no emoji), zero gradients, zero glassmorphism, no dark-mode toggle, and no marketing hero compositions.
 
 ## 2. Brand Identity (`PHASE-02-DESIGN.md` §02.5)
 
 - **Approved Identity:** Continuity Link (outlined Inter Display SemiBold wordmark).
-- **Asset Location:** `D:\Projects\Sparvia-Brand-Kit`; approved favicons and SVGs are integrated manually by the project owner. Never regenerate or substitute logo artwork.
+- **Asset Location:** `D:\Projects\Sparvia-Brand-Kit`; approved favicons and SVGs in `public/brand/` (`sparvia-logo-primary.svg`, `sparvia-logo-white.svg`, `sparvia-symbol-primary.svg`, `sparvia-symbol-white.svg`). Never regenerate or substitute logo artwork.
 
-## 3. Authentication & Verification Screens (Phase 04-03)
+## 3. Shared UI Primitives (`src/components/ui/`)
 
-- **Sign-In (`src/app/sign-in/[[...sign-in]]/page.tsx`, `src/components/sign-in-panel.tsx`):** Two-region desktop composition pairing a Deep Petroleum (`#102B2B`) brand panel (approved white wordmark `/brand/sparvia-logo-white.svg`, subtle continuity linework motif, product tagline, supplier-confirmed replacement parts positioning) with a light Canvas (`#F5F6F3`) authentication panel hosting `SignInPanel`. `SignInPanel` reserves vertical space (`min-h-[416px]`) and uses `<ClerkLoading>` (lightweight, reduced-motion-safe, non-interactive skeleton matching card footprint), `<ClerkLoaded>` (Clerk `<SignIn />` with restrained card shadow, crisp `#52635E/40` input boundaries, Signal Teal `#166B60` primary action, visible focus rings, and hidden public sign-up footer), and `<ClerkFailed>` (accessible error recovery state). Collapses cleanly to a compact single-column layout on mobile/tablet with `/brand/sparvia-logo-primary.svg`.
-- **Protected Operations Verification (`src/app/operations/page.tsx`):** Minimal authenticated verification shell confirming Clerk session identity, displaying authorised workspace/business/role context (or membership-required / conflict state), labelling synthetic demo mode (`SIGNAL AMBER`), exposing `Initialise Demo Workspace` only to allowlisted demo owners without an active workspace, and providing Clerk `<SignOutButton />`.
+Implemented minimal reusable primitives in Task 05-01:
+- `Button` / `buttonVariants` (`button.tsx`): `primary`, `secondary`, `ghost`, `destructive`, `inverse` variants; `sm`, `md`, `lg`, `icon` sizes; `8px` radius and visible focus rings.
+- `Input` (`input.tsx`): `48px` mobile / `40px` desktop input height (`compact` option), accessible invalid and disabled states.
+- `StatusBadge` (`status-badge.tsx`) & `DemoBadge` (`demo-badge.tsx`): semantic operational badges and synthetic demo disclosure badges (`light` and `petroleum` surfaces).
+- `Tooltip` (`tooltip.tsx`): keyboard-focus and hover accessible fixed-position tooltip with `Escape` dismissal.
+- `Sheet` (`sheet.tsx`): native HTML `<dialog>` (`showModal()`) drawer with focus trapping, inert background isolation, `Escape` dismissal, backdrop click close, and scroll locking.
+- `Skeleton` (`skeleton.tsx`), `Panel` / `PanelHeader` / `PanelContent` / `PanelFooter` (`panel.tsx`), `PageHeader` (`page-header.tsx`), `SectionHeader` (`section-header.tsx`), `EmptyState` (`empty-state.tsx`), and `ErrorState` (`error-state.tsx`).
 
-## 4. Planned Screens (Deferred Beyond Phase 04-03)
+## 4. Authenticated Application Shell & Responsive Navigation (Task 05-01)
 
-- Operations Dashboard (`PHASE-02-DESIGN.md` §02.7), Create Emergency Request (§02.8), Incident Workspace (§02.9), Progressive Confirmation Cascade (§02.10), Technical Review & Comparison (§02.11–02.12), Reservation & Fulfilment (§02.13), and mobile-first Guest Supplier Experience (§02.14).
+- **Route Isolation (`src/app/(workspace)/layout.tsx`):** Wraps authenticated workspace routes (`/operations`, `/incidents`, `/incidents/new`, `/incidents/[id]`, `/network`, `/network/[id]`, `/evidence`, `/demo`). Authentication (`/sign-in`) and future guest supplier routes (`/guest/[token]`) remain outside `(workspace)` and never render the shell.
+- **Sidebar (`src/components/shell/workspace-shell.tsx`, `src/components/shell/sidebar-nav.tsx`):**
+  - Deep petroleum (`#102B2B`) navigation using `sparvia-logo-white.svg` when expanded (`216px`) and `sparvia-symbol-white.svg` in compact `64px` mode.
+  - Grouped navigation (`WORKSPACE`: Operations, Incidents, Business Network; `INTELLIGENCE`: Evidence Memory; `UTILITY`: Demo Controls shown only when server policy permits).
+  - Supports active route matching for nested paths (`/incidents/*`, `/network/*`), accessible disabled states when workspace membership is pending, and workspace/account identity + `<SignOutButton />` anchored at the bottom.
+- **Responsive Breakpoints:**
+  - `1280px+` (`xl:`): `216px` sidebar expanded by default with intentional collapse/expand toggle.
+  - `768px–1279px` (`md:`–`lg:`): persistent `64px` icon navigation rail with hover/focus `<Tooltip>` labels and non-hover-dependent `<Link>` navigation.
+  - `< 768px`: persistent sidebar removed; top bar (`60px`) provides a `44px × 44px` menu trigger opening the modal `Sheet` drawer, closing automatically on route selection or `Escape`.
+- **Top Bar (`60px`):** Quiet surface (`#FFFFFF`) header hosting mobile nav trigger, contextual breadcrumbs (with optional `TopBarConfig` override), and `DemoBadge` when `DEMO_MODE` is enabled.
+
+## 5. Authentication & Verification Screens (Phase 04-03 / 04-04)
+
+- **Sign-In (`src/app/sign-in/[[...sign-in]]/page.tsx`, `src/components/sign-in-panel.tsx`):** Preserved two-region desktop composition with Deep Petroleum brand panel and Canvas authentication panel hosting `SignInPanel` (`<ClerkLoading>`, `<ClerkLoaded>`, `<ClerkFailed>`).
+- **Operations & Placeholder Routes (`src/app/(workspace)/`):** `/operations` preserves Clerk identity verification, workspace/business/role status, conflict error state, and conditional `DemoInitialiseButton`. Placeholder routes (`/incidents`, `/incidents/new`, `/incidents/[id]`, `/network`, `/network/[id]`, `/evidence`, `/demo`) integrate into the shell with server-side `WorkspaceAccessGuard` checks and explicit incomplete-state notices without fabricated operational metrics.
+
+## 6. Planned Operational Screens (Deferred to Phase 05-02+)
+
+- Operations Dashboard queries & live metrics (`PHASE-02-DESIGN.md` §02.7 — Task 05-02)
+- Business directory & capability management (§02.6)
+- Create Emergency Request (§02.8), Incident Workspace (§02.9), Progressive Confirmation Cascade (§02.10), Technical Review & Comparison (§02.11–02.12), Reservation & Fulfilment (§02.13), Historical Evidence Memory (§02.15), and mobile-first Guest Supplier Experience (§02.14).
