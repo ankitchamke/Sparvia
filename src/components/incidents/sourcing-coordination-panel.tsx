@@ -19,6 +19,11 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatBusinessTypeLabel } from "@/lib/business-network";
 import type { CascadeTimingMode } from "@/lib/cascade";
+import {
+  formatOfferConditionLabel,
+  formatOfferReviewStatusPresentation,
+} from "@/lib/guest-responses";
+import { formatCurrencyPaiseAsInr } from "@/lib/incidents";
 import type {
   IncidentSourcingState,
   WorkspaceCascadeCandidateItem,
@@ -733,16 +738,151 @@ export function SourcingCoordinationPanel({
                             />
                           </p>
                         ) : null}
+                        {enquiry.respondedAt ? (
+                          <p className="mt-0.5 text-[11px]">
+                            Responded{" "}
+                            <LocalDateTime
+                              iso={enquiry.respondedAt.toISOString()}
+                              className="font-mono text-text-primary"
+                            />
+                          </p>
+                        ) : null}
                       </div>
                     </div>
 
-                    {inMemoryLink ? (
+                    {enquiry.status === "responded" ? (
+                      <div className="space-y-2.5 rounded-md border border-border bg-canvas px-3 py-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {enquiry.responseKind === "unavailable" ? (
+                              <StatusBadge variant="neutral">
+                                Component unavailable
+                              </StatusBadge>
+                            ) : enquiry.responseKind === "alternative" ? (
+                              <StatusBadge variant="warning">
+                                Alternative claimed
+                              </StatusBadge>
+                            ) : (
+                              <StatusBadge variant="info">
+                                Exact component claimed
+                              </StatusBadge>
+                            )}
+
+                            {enquiry.submittedOffer ? (
+                              <StatusBadge
+                                variant={
+                                  formatOfferReviewStatusPresentation(
+                                    enquiry.submittedOffer.reviewStatus,
+                                  ).variant
+                                }
+                              >
+                                {
+                                  formatOfferReviewStatusPresentation(
+                                    enquiry.submittedOffer.reviewStatus,
+                                  ).label
+                                }
+                              </StatusBadge>
+                            ) : null}
+                          </div>
+
+                          <span className="text-[11px] text-text-secondary">
+                            Guest credential consumed
+                          </span>
+                        </div>
+
+                        {enquiry.submittedOffer ? (
+                          <div className="space-y-2 rounded border border-border/80 bg-surface p-2.5">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                              <div>
+                                <p className="text-[11px] text-text-secondary">
+                                  Supplied part
+                                </p>
+                                <p className="font-mono text-xs font-medium text-text-primary">
+                                  {enquiry.submittedOffer.actualManufacturer} ·{" "}
+                                  {enquiry.submittedOffer.actualPartNumber}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[11px] text-text-secondary">
+                                  Quantity &amp; condition
+                                </p>
+                                <p className="font-mono text-xs text-text-primary">
+                                  {enquiry.submittedOffer.quantityConfirmed}{" "}
+                                  units ·{" "}
+                                  {formatOfferConditionLabel(
+                                    enquiry.submittedOffer.condition,
+                                  )}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[11px] text-text-secondary">
+                                  Unit price &amp; transport
+                                </p>
+                                <p className="font-mono text-xs text-text-primary">
+                                  {formatCurrencyPaiseAsInr(
+                                    enquiry.submittedOffer.unitPricePaise,
+                                  )}{" "}
+                                  / unit +{" "}
+                                  {formatCurrencyPaiseAsInr(
+                                    enquiry.submittedOffer.transportCostPaise,
+                                  )}{" "}
+                                  transport
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[11px] text-text-secondary">
+                                  Estimated arrival
+                                </p>
+                                <p className="font-mono text-xs text-text-primary">
+                                  {enquiry.submittedOffer.etaMinutes} min
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[11px] text-text-secondary">
+                                  Stock checked at
+                                </p>
+                                <p className="font-mono text-xs text-text-primary">
+                                  <LocalDateTime
+                                    iso={enquiry.submittedOffer.confirmedAt.toISOString()}
+                                  />
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[11px] text-text-secondary">
+                                  Offer valid until
+                                </p>
+                                <p className="font-mono text-xs text-text-primary">
+                                  <LocalDateTime
+                                    iso={enquiry.submittedOffer.validUntil.toISOString()}
+                                  />
+                                </p>
+                              </div>
+                            </div>
+
+                            <p className="text-[11px] text-text-secondary">
+                              {enquiry.submittedOffer.physicalStockConfirmed
+                                ? "Supplier confirmed freshly checked physical stock at submission. Human compatibility review and comparison occur prior to reservation."
+                                : "Supplier confirmation recorded."}
+                            </p>
+                          </div>
+                        ) : null}
+
+                        {enquiry.responseNotes ? (
+                          <p className="text-xs leading-relaxed text-text-secondary">
+                            <span className="font-medium text-text-primary">
+                              Supplier notes:
+                            </span>{" "}
+                            {enquiry.responseNotes}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : inMemoryLink ? (
                       <div className="space-y-2 rounded-md border border-status-info-fg/25 bg-canvas p-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-secondary">
                           <span className="font-medium text-text-primary">
                             {inMemoryLink.isReplacement
                               ? "Replacement link generated (previous link revoked)"
-                              : "Link generated (held in memory for this view only)"}
+                              : "Active link held in session memory (marking shared preserves this link)"}
                           </span>
                           <span>
                             Link expires{" "}

@@ -247,6 +247,7 @@ export function IncidentWorkspaceView({
       <IncidentProgress
         status={incident.status}
         resolutionOutcome={incident.resolutionOutcome}
+        hasDiscoveredCandidates={data.sourcing.candidates.length > 0}
       />
 
       {/* Primary Sourcing Workspace + Supporting Details */}

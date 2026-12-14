@@ -19,6 +19,7 @@ import {
   guestTokens,
   incidentEvents,
   incidents,
+  offers,
 } from "@/db/schema";
 import {
   canAcknowledgeEnquiryShared,
@@ -39,6 +40,7 @@ import {
   TIMELINE_EXPANDED_PAGE_SIZE,
   type WorkspaceCascadeCandidateItem,
   type WorkspaceEnquiryItem,
+  type WorkspaceSubmittedOfferSummary,
   type WorkspaceWaveItem,
 } from "@/lib/incident-workspace";
 import {
@@ -432,6 +434,8 @@ export async function getIncidentWorkspaceData(
         openedAt: enquiries.openedAt,
         respondedAt: enquiries.respondedAt,
         expiresAt: enquiries.expiresAt,
+        responseKind: enquiries.responseKind,
+        responseNotes: enquiries.responseNotes,
       })
       .from(enquiries)
       .innerJoin(
@@ -490,6 +494,59 @@ export async function getIncidentWorkspaceData(
       }
     }
 
+    const offerByEnquiryId = new Map<
+      string,
+      WorkspaceSubmittedOfferSummary
+    >();
+    if (enquiryRows.length > 0) {
+      const enquiryIds = enquiryRows.map((row) => row.id);
+      const offerRows = await db
+        .select({
+          id: offers.id,
+          enquiryId: offers.enquiryId,
+          matchType: offers.matchType,
+          actualManufacturer: offers.actualManufacturer,
+          actualPartNumber: offers.actualPartNumber,
+          quantityConfirmed: offers.quantityConfirmed,
+          unitPricePaise: offers.unitPricePaise,
+          transportCostPaise: offers.transportCostPaise,
+          etaMinutes: offers.etaMinutes,
+          condition: offers.condition,
+          physicalStockConfirmed: offers.physicalStockConfirmed,
+          confirmedAt: offers.confirmedAt,
+          validUntil: offers.validUntil,
+          reviewStatus: offers.reviewStatus,
+          withdrawnAt: offers.withdrawnAt,
+        })
+        .from(offers)
+        .where(
+          and(
+            eq(offers.workspaceId, ctx.workspaceId),
+            eq(offers.incidentId, incident.id),
+            inArray(offers.enquiryId, enquiryIds),
+          ),
+        );
+
+      for (const offerRow of offerRows) {
+        offerByEnquiryId.set(offerRow.enquiryId, {
+          id: offerRow.id,
+          matchType: offerRow.matchType,
+          actualManufacturer: offerRow.actualManufacturer,
+          actualPartNumber: offerRow.actualPartNumber,
+          quantityConfirmed: offerRow.quantityConfirmed,
+          unitPricePaise: offerRow.unitPricePaise,
+          transportCostPaise: offerRow.transportCostPaise,
+          etaMinutes: offerRow.etaMinutes,
+          condition: offerRow.condition,
+          physicalStockConfirmed: offerRow.physicalStockConfirmed,
+          confirmedAt: offerRow.confirmedAt,
+          validUntil: offerRow.validUntil,
+          reviewStatus: offerRow.reviewStatus,
+          withdrawnAt: offerRow.withdrawnAt,
+        });
+      }
+    }
+
     const rankBySupplier = new Map(
       candidates.map((c) => [c.supplierBusinessId, c.rank]),
     );
@@ -518,6 +575,9 @@ export async function getIncidentWorkspaceData(
         openedAt: row.openedAt,
         respondedAt: row.respondedAt,
         expiresAt: row.expiresAt,
+        responseKind: row.responseKind,
+        responseNotes: row.responseNotes,
+        submittedOffer: offerByEnquiryId.get(row.id) ?? null,
         activeTokenCount,
         activeTokenExpiresAt: agg?.activeTokenExpiresAt ?? null,
         revokedTokenCount: agg?.revokedTokenCount ?? 0,

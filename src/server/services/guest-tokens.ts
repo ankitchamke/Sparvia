@@ -998,7 +998,6 @@ export async function lockAndValidateEnquiryTokenForMutationInTx(
   }
 
   const tokenHash = hashGuestToken(canonicalToken);
-  const now = params.now ?? new Date();
 
   // Read immutable token target identifiers first to establish canonical lock order
   const [tokenMeta] = await tx
@@ -1128,7 +1127,8 @@ export async function lockAndValidateEnquiryTokenForMutationInTx(
     throw mapInvalidReasonToGuestTokenError("not_found");
   }
 
-  // Revalidate mutable state under locks
+  // Revalidate mutable state and evaluate server time strictly under locks
+  const now = params.now ?? new Date();
   const [workspaceRow] = await tx
     .select({ id: workspaces.id, archivedAt: workspaces.archivedAt })
     .from(workspaces)

@@ -71,6 +71,7 @@ export function formatResolutionOutcomeLabel(
 export function getIncidentWorkflowStages(
   status: IncidentStatus,
   resolutionOutcome?: IncidentResolutionOutcome | null,
+  options: { hasDiscoveredCandidates?: boolean } = {},
 ): IncidentWorkflowProgress {
   if (status === "cancelled" || resolutionOutcome === "cancelled") {
     return {
@@ -94,8 +95,15 @@ export function getIncidentWorkflowStages(
   switch (status) {
     case "open":
       activeIndex = 0;
-      activeDetail = "Awaiting supplier discovery";
-      summaryLabel = "Open — emergency request recorded, discovery not started.";
+      if (options.hasDiscoveredCandidates) {
+        activeDetail = "Candidates ranked · Ready for Wave 1";
+        summaryLabel =
+          "Open — eligible suppliers ranked; ready to initiate Wave 1 outreach.";
+      } else {
+        activeDetail = "Awaiting supplier discovery";
+        summaryLabel =
+          "Open — emergency request recorded, discovery not started.";
+      }
       break;
     case "sourcing":
       activeIndex = 1;
@@ -515,6 +523,23 @@ export interface WorkspaceWaveItem {
   completedAt: Date | null;
 }
 
+export interface WorkspaceSubmittedOfferSummary {
+  id: string;
+  matchType: "exact" | "alternative";
+  actualManufacturer: string;
+  actualPartNumber: string;
+  quantityConfirmed: number;
+  unitPricePaise: number;
+  transportCostPaise: number;
+  etaMinutes: number;
+  condition: "new" | "used" | "refurbished";
+  physicalStockConfirmed: boolean;
+  confirmedAt: Date;
+  validUntil: Date;
+  reviewStatus: "pending" | "approved" | "rejected";
+  withdrawnAt: Date | null;
+}
+
 export interface WorkspaceEnquiryItem {
   id: string;
   waveId: string;
@@ -534,6 +559,9 @@ export interface WorkspaceEnquiryItem {
   openedAt: Date | null;
   respondedAt: Date | null;
   expiresAt: Date;
+  responseKind: "exact" | "alternative" | "unavailable" | null;
+  responseNotes: string | null;
+  submittedOffer: WorkspaceSubmittedOfferSummary | null;
   activeTokenCount: number;
   activeTokenExpiresAt: Date | null;
   revokedTokenCount: number;

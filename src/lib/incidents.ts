@@ -156,15 +156,19 @@ export function parseInrToPaise(
   return { ok: true, paise: totalPaise };
 }
 
-export function formatPaiseAsInr(paise: number | null | undefined): string {
-  if (paise === null || paise === undefined) {
-    return "Unavailable";
-  }
+export function formatCurrencyPaiseAsInr(paise: number): string {
   const rupees = paise / 100;
   return `₹${rupees.toLocaleString("en-IN", {
     minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
-  })}/hr`;
+  })}`;
+}
+
+export function formatPaiseAsInr(paise: number | null | undefined): string {
+  if (paise === null || paise === undefined) {
+    return "Unavailable";
+  }
+  return `${formatCurrencyPaiseAsInr(paise)}/hr`;
 }
 
 export function formatCategoryLabel(category: string): string {

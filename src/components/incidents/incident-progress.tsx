@@ -12,6 +12,7 @@ import type { IncidentStatus } from "@/lib/operations-dashboard";
 export interface IncidentProgressProps {
   status: IncidentStatus;
   resolutionOutcome?: IncidentResolutionOutcome | null;
+  hasDiscoveredCandidates?: boolean;
 }
 
 function StageMarker({ state }: { state: WorkflowStageState }) {
@@ -58,8 +59,11 @@ function StageMarker({ state }: { state: WorkflowStageState }) {
 export function IncidentProgress({
   status,
   resolutionOutcome,
+  hasDiscoveredCandidates,
 }: IncidentProgressProps) {
-  const progress = getIncidentWorkflowStages(status, resolutionOutcome);
+  const progress = getIncidentWorkflowStages(status, resolutionOutcome, {
+    hasDiscoveredCandidates,
+  });
 
   return (
     <Panel aria-label="Workflow progression">
