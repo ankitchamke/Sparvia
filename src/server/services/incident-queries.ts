@@ -11,7 +11,21 @@ import {
   sql,
 } from "drizzle-orm";
 import { getDb, type SparviaDatabase } from "@/db";
-import { incidentEvents, incidents } from "@/db/schema";
+import {
+  businesses,
+  cascadeCandidates,
+  cascadeWaves,
+  enquiries,
+  guestTokens,
+  incidentEvents,
+  incidents,
+} from "@/db/schema";
+import {
+  canAcknowledgeEnquiryShared,
+  canIssueOrReplaceEnquiryLink,
+  deriveWorkspaceCascadeActions,
+  inferWaveTimingMode,
+} from "@/lib/cascade";
 import { escapeSqlLikePattern } from "@/lib/business-network";
 import {
   HISTORICAL_INCIDENT_STATUSES,
@@ -23,13 +37,20 @@ import {
   type IncidentWorkspaceData,
   TIMELINE_DEFAULT_LIMIT,
   TIMELINE_EXPANDED_PAGE_SIZE,
+  type WorkspaceCascadeCandidateItem,
+  type WorkspaceEnquiryItem,
+  type WorkspaceWaveItem,
 } from "@/lib/incident-workspace";
 import {
   classifyIncidentAttention,
   formatIncidentEventDescription,
   TERMINAL_INCIDENT_STATUSES,
 } from "@/lib/operations-dashboard";
-import { assertPermission } from "@/server/auth/permissions";
+import {
+  assertPermission,
+  canAccessDemoControls,
+  hasPermission,
+} from "@/server/auth/permissions";
 import {
   type AuthorisedWorkspaceContext,
   requireWorkspaceScopedIncident,
@@ -285,6 +306,262 @@ export async function getIncidentWorkspaceData(
   const signals = signalRow ? toIncidentSignals(signalRow) : undefined;
   const attention = classifyIncidentAttention(incident.status, signals);
 
+  const candidateRows = await db
+    .select({
+      id: cascadeCandidates.id,
+      supplierBusinessId: cascadeCandidates.supplierBusinessId,
+      supplierName: businesses.name,
+      businessType: businesses.businessType,
+      industrialArea: businesses.industrialArea,
+      city: businesses.city,
+      isActiveSupplier: businesses.active,
+      rank: cascadeCandidates.rank,
+      assignedWave: cascadeCandidates.assignedWave,
+      score: cascadeCandidates.score,
+      routingReasons: cascadeCandidates.routingReasons,
+    })
+    .from(cascadeCandidates)
+    .innerJoin(
+      businesses,
+      and(
+        eq(cascadeCandidates.workspaceId, businesses.workspaceId),
+        eq(cascadeCandidates.supplierBusinessId, businesses.id),
+      ),
+    )
+    .where(
+      and(
+        eq(cascadeCandidates.workspaceId, ctx.workspaceId),
+        eq(cascadeCandidates.incidentId, incident.id),
+      ),
+    )
+    .orderBy(
+      asc(cascadeCandidates.rank),
+      asc(cascadeCandidates.supplierBusinessId),
+    );
+
+  const candidates: WorkspaceCascadeCandidateItem[] = candidateRows.map(
+    (row) => ({
+      id: row.id,
+      supplierBusinessId: row.supplierBusinessId,
+      supplierName: row.supplierName,
+      businessType: row.businessType,
+      industrialArea: row.industrialArea,
+      city: row.city,
+      isActiveSupplier: row.isActiveSupplier,
+      rank: row.rank,
+      assignedWave: row.assignedWave === 2 ? 2 : 1,
+      score: row.score,
+      routingReasons: row.routingReasons,
+    }),
+  );
+
+  const waveRows = await db
+    .select({
+      id: cascadeWaves.id,
+      waveNumber: cascadeWaves.waveNumber,
+      status: cascadeWaves.status,
+      startedAt: cascadeWaves.startedAt,
+      responseDeadline: cascadeWaves.responseDeadline,
+      completedAt: cascadeWaves.completedAt,
+    })
+    .from(cascadeWaves)
+    .where(
+      and(
+        eq(cascadeWaves.workspaceId, ctx.workspaceId),
+        eq(cascadeWaves.incidentId, incident.id),
+      ),
+    )
+    .orderBy(asc(cascadeWaves.waveNumber));
+
+  let wave1TimingModePayload: unknown;
+  if (waveRows.length > 0) {
+    const [wave1StartedEvent] = await db
+      .select({ payload: incidentEvents.payload })
+      .from(incidentEvents)
+      .where(
+        and(
+          eq(incidentEvents.workspaceId, ctx.workspaceId),
+          eq(incidentEvents.incidentId, incident.id),
+          eq(incidentEvents.eventType, "wave_started"),
+        ),
+      )
+      .orderBy(asc(incidentEvents.createdAt))
+      .limit(1);
+    wave1TimingModePayload = wave1StartedEvent?.payload?.timingMode;
+  }
+
+  const mappedWaves: WorkspaceWaveItem[] = waveRows.map((row) => ({
+    id: row.id,
+    waveNumber: row.waveNumber === 2 ? 2 : 1,
+    status: row.status,
+    timingMode: inferWaveTimingMode({
+      startedAt: row.startedAt,
+      responseDeadline: row.responseDeadline,
+      explicitTimingMode:
+        row.waveNumber === 1 ? wave1TimingModePayload : undefined,
+    }),
+    startedAt: row.startedAt,
+    responseDeadline: row.responseDeadline,
+    completedAt: row.completedAt,
+  }));
+
+  const wave1 = mappedWaves.find((w) => w.waveNumber === 1) ?? null;
+  const wave2 = mappedWaves.find((w) => w.waveNumber === 2) ?? null;
+
+  const canDiscoverDispatch = hasPermission(
+    ctx.role,
+    "enquiries:discover_dispatch",
+  );
+  const canUseAcceleratedDemoTiming =
+    canDiscoverDispatch && canAccessDemoControls(ctx.clerkUserId, ctx);
+
+  let wave1Enquiries: WorkspaceEnquiryItem[] = [];
+  if (wave1) {
+    const enquiryRows = await db
+      .select({
+        id: enquiries.id,
+        waveId: enquiries.waveId,
+        supplierBusinessId: enquiries.supplierBusinessId,
+        supplierName: businesses.name,
+        businessType: businesses.businessType,
+        industrialArea: businesses.industrialArea,
+        city: businesses.city,
+        status: enquiries.status,
+        preparedAt: enquiries.preparedAt,
+        sharedAt: enquiries.sharedAt,
+        openedAt: enquiries.openedAt,
+        respondedAt: enquiries.respondedAt,
+        expiresAt: enquiries.expiresAt,
+      })
+      .from(enquiries)
+      .innerJoin(
+        businesses,
+        and(
+          eq(enquiries.workspaceId, businesses.workspaceId),
+          eq(enquiries.supplierBusinessId, businesses.id),
+        ),
+      )
+      .where(
+        and(
+          eq(enquiries.workspaceId, ctx.workspaceId),
+          eq(enquiries.incidentId, incident.id),
+          eq(enquiries.waveId, wave1.id),
+        ),
+      )
+      .orderBy(asc(enquiries.preparedAt), asc(enquiries.id));
+
+    const tokenAggByEnquiryId = new Map<
+      string,
+      {
+        activeTokenCount: number;
+        activeTokenExpiresAt: Date | null;
+        revokedTokenCount: number;
+      }
+    >();
+
+    if (enquiryRows.length > 0) {
+      const enquiryIds = enquiryRows.map((row) => row.id);
+      const tokenAggRows = await db
+        .select({
+          enquiryId: guestTokens.enquiryId,
+          activeTokenCount: sql<number>`count(*) filter (where ${guestTokens.purpose} = 'enquiry_response' and ${guestTokens.revokedAt} is null and ${guestTokens.usedAt} is null and ${guestTokens.expiresAt} > ${nowIso}::timestamptz)::int`,
+          activeTokenExpiresAt: sql<Date | null>`max(${guestTokens.expiresAt}) filter (where ${guestTokens.purpose} = 'enquiry_response' and ${guestTokens.revokedAt} is null and ${guestTokens.usedAt} is null and ${guestTokens.expiresAt} > ${nowIso}::timestamptz)`,
+          revokedTokenCount: sql<number>`count(*) filter (where ${guestTokens.purpose} = 'enquiry_response' and ${guestTokens.revokedAt} is not null)::int`,
+        })
+        .from(guestTokens)
+        .where(
+          and(
+            eq(guestTokens.workspaceId, ctx.workspaceId),
+            inArray(guestTokens.enquiryId, enquiryIds),
+          ),
+        )
+        .groupBy(guestTokens.enquiryId);
+
+      for (const agg of tokenAggRows) {
+        if (agg.enquiryId) {
+          tokenAggByEnquiryId.set(agg.enquiryId, {
+            activeTokenCount: agg.activeTokenCount ?? 0,
+            activeTokenExpiresAt: agg.activeTokenExpiresAt
+              ? new Date(agg.activeTokenExpiresAt)
+              : null,
+            revokedTokenCount: agg.revokedTokenCount ?? 0,
+          });
+        }
+      }
+    }
+
+    const rankBySupplier = new Map(
+      candidates.map((c) => [c.supplierBusinessId, c.rank]),
+    );
+
+    const sortedEnquiryRows = [...enquiryRows].sort((a, b) => {
+      const rankA = rankBySupplier.get(a.supplierBusinessId) ?? 999;
+      const rankB = rankBySupplier.get(b.supplierBusinessId) ?? 999;
+      if (rankA !== rankB) return rankA - rankB;
+      return a.id.localeCompare(b.id);
+    });
+
+    wave1Enquiries = sortedEnquiryRows.map((row) => {
+      const agg = tokenAggByEnquiryId.get(row.id);
+      const activeTokenCount = agg?.activeTokenCount ?? 0;
+      return {
+        id: row.id,
+        waveId: row.waveId,
+        supplierBusinessId: row.supplierBusinessId,
+        supplierName: row.supplierName,
+        businessType: row.businessType,
+        industrialArea: row.industrialArea,
+        city: row.city,
+        status: row.status,
+        preparedAt: row.preparedAt,
+        sharedAt: row.sharedAt,
+        openedAt: row.openedAt,
+        respondedAt: row.respondedAt,
+        expiresAt: row.expiresAt,
+        activeTokenCount,
+        activeTokenExpiresAt: agg?.activeTokenExpiresAt ?? null,
+        revokedTokenCount: agg?.revokedTokenCount ?? 0,
+        canIssueOrReplaceLink:
+          canDiscoverDispatch &&
+          canIssueOrReplaceEnquiryLink({
+            incidentStatus: incident.status,
+            enquiryStatus: row.status,
+            enquiryExpiresAt: row.expiresAt,
+            now,
+          }),
+        canMarkShared:
+          canDiscoverDispatch &&
+          canAcknowledgeEnquiryShared({
+            enquiryStatus: row.status,
+            sharedAt: row.sharedAt,
+            hasActiveGuestToken: activeTokenCount > 0,
+            enquiryExpiresAt: row.expiresAt,
+            now,
+          }),
+      };
+    });
+  }
+
+  const wave1Candidates = candidates.filter((c) => c.assignedWave === 1);
+  const staleWave1Candidates = wave1Candidates.some(
+    (c) => !c.isActiveSupplier,
+  );
+  const actions = canDiscoverDispatch
+    ? deriveWorkspaceCascadeActions({
+        incidentStatus: incident.status,
+        hasWave1: wave1 !== null,
+        hasPersistedDiscovery: candidates.length > 0,
+        wave1CandidateCount: wave1Candidates.length,
+        totalCandidateCount: candidates.length,
+        staleWave1Candidates,
+      })
+    : {
+        canDiscover: false,
+        canRefreshDiscovery: false,
+        canInitiateWave1: false,
+        hasCoverageGap: false,
+      };
+
   return {
     generatedAt: now,
     incident: {
@@ -336,5 +613,15 @@ export async function getIncidentWorkspaceData(
     timelineTotalPages,
     timelineOffset,
     hasCreationEvent,
+    sourcing: {
+      canDiscoverDispatch,
+      canUseAcceleratedDemoTiming,
+      candidates,
+      wave1,
+      wave2,
+      wave1Enquiries,
+      actions,
+      staleWave1Candidates,
+    },
   };
 }

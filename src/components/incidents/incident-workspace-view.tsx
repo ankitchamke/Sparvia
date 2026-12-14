@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Info, Radar } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import {
   LiveDowntimeCost,
@@ -13,6 +13,7 @@ import {
   IncidentUrgencyBadge,
 } from "@/components/incidents/incident-badges";
 import { IncidentProgress } from "@/components/incidents/incident-progress";
+import { SourcingCoordinationPanel } from "@/components/incidents/sourcing-coordination-panel";
 import { TechnicalSpecifications } from "@/components/incidents/technical-specifications";
 import { TopBarConfig } from "@/components/shell/top-bar-context";
 import { buttonVariants } from "@/components/ui/button";
@@ -275,81 +276,7 @@ export function IncidentWorkspaceView({
               />
             </PanelHeader>
             <PanelContent className="space-y-4">
-              {incident.status === "open" ? (
-                <>
-                  <div className="flex items-start gap-3 rounded-lg border border-border bg-canvas px-4 py-3.5">
-                    <Radar
-                      className="mt-0.5 h-5 w-5 shrink-0 text-signal-teal"
-                      aria-hidden="true"
-                    />
-                    <div className="space-y-1.5 text-sm">
-                      <p className="font-medium text-text-primary">
-                        Emergency request recorded — supplier discovery has not
-                        started
-                      </p>
-                      <p className="text-xs leading-relaxed text-text-secondary">
-                        Current supplier availability for{" "}
-                        <span className="font-medium text-text-primary">
-                          {incident.componentName}
-                        </span>{" "}
-                        has not been confirmed. Sparvia never assumes live stock
-                        from business capabilities.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="rounded-lg border border-border/80 bg-surface p-3">
-                      <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                        01 · Discovery
-                      </p>
-                      <p className="mt-1 text-xs font-medium text-text-primary">
-                        Deterministic supplier selection
-                      </p>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-text-secondary">
-                        Ranks active workspace businesses by category match,
-                        proximity, and historical evidence.
-                      </p>
-                    </div>
-                    <div className="rounded-lg border border-border/80 bg-surface p-3">
-                      <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                        02 · Wave Cascade
-                      </p>
-                      <p className="mt-1 text-xs font-medium text-text-primary">
-                        Fresh confirmation outreach
-                      </p>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-text-secondary">
-                        Issues scoped guest links across Wave 1 and Wave 2 to
-                        verify physical availability.
-                      </p>
-                    </div>
-                    <div className="rounded-lg border border-border/80 bg-surface p-3">
-                      <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                        03 · Review & Hold
-                      </p>
-                      <p className="mt-1 text-xs font-medium text-text-primary">
-                        Technical review & reservation
-                      </p>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-text-secondary">
-                        Validates technical compatibility and compares landed
-                        cost before requesting a hold.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5 rounded-lg border border-dashed border-border bg-canvas/50 px-3.5 py-2.5 text-xs text-text-secondary">
-                    <Info
-                      className="mt-0.5 h-4 w-4 shrink-0 text-status-info-fg"
-                      aria-hidden="true"
-                    />
-                    <p>
-                      Supplier discovery and outreach controls are not yet
-                      enabled in this workspace. This request remains open until
-                      supplier outreach begins.
-                    </p>
-                  </div>
-                </>
-              ) : isTerminal ? (
+              {isTerminal ? (
                 <div className="space-y-3 rounded-lg border border-border bg-canvas px-4 py-3.5 text-sm">
                   <p className="font-medium text-text-primary">
                     {incident.status === "resolved"
@@ -371,6 +298,17 @@ export function IncidentWorkspaceView({
                     </p>
                   ) : null}
                 </div>
+              ) : incident.status === "open" ||
+                incident.status === "sourcing" ||
+                data.sourcing.wave1 !== null ? (
+                <SourcingCoordinationPanel
+                  incidentId={incident.id}
+                  incidentStatus={incident.status}
+                  componentName={incident.componentName}
+                  urgency={incident.urgency}
+                  generatedAtIso={generatedAtIso}
+                  sourcing={data.sourcing}
+                />
               ) : (
                 <div className="space-y-2 rounded-lg border border-border bg-canvas px-4 py-3.5 text-sm">
                   <p className="font-medium text-text-primary">

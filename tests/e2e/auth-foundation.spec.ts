@@ -24,6 +24,27 @@ test.describe("Phase 04 authentication foundation", () => {
     });
   });
 
+  test("unauthenticated Phase 06-03 cascade, link, and share API endpoints return 401", async ({
+    request,
+  }) => {
+    const sampleId = "11111111-1111-4111-8111-111111111111";
+    const protectedEndpoints = [
+      `/api/incidents/${sampleId}/discover`,
+      `/api/incidents/${sampleId}/dispatch`,
+      `/api/enquiries/${sampleId}/link`,
+      `/api/enquiries/${sampleId}/share`,
+    ];
+
+    for (const endpoint of protectedEndpoints) {
+      const response = await request.post(endpoint, { data: {} });
+      expect(response.status()).toBe(401);
+      await expect(response.json()).resolves.toEqual({
+        error: "Authentication required",
+        code: "UNAUTHENTICATED",
+      });
+    }
+  });
+
   test("sign-in page renders Sparvia brand and authentication region", async ({
     page,
   }) => {

@@ -1,4 +1,8 @@
-import type { TechnicalSpecs } from "@/db/jsonb";
+import type { RoutingReasons, TechnicalSpecs } from "@/db/jsonb";
+import type {
+  CascadeTimingMode,
+  WorkspaceCascadeActions,
+} from "@/lib/cascade";
 import { ELECTRICAL_PHASE_OPTIONS, formatPaiseAsInr } from "@/lib/incidents";
 import type {
   AttentionClassification,
@@ -487,6 +491,67 @@ export interface IncidentWorkspaceDetail {
 export const TIMELINE_DEFAULT_LIMIT = 25;
 export const TIMELINE_EXPANDED_PAGE_SIZE = 100;
 
+export interface WorkspaceCascadeCandidateItem {
+  id: string;
+  supplierBusinessId: string;
+  supplierName: string;
+  businessType: "manufacturer" | "dealer" | "workshop";
+  industrialArea: string;
+  city: string;
+  isActiveSupplier: boolean;
+  rank: number;
+  assignedWave: 1 | 2;
+  score: number;
+  routingReasons: RoutingReasons;
+}
+
+export interface WorkspaceWaveItem {
+  id: string;
+  waveNumber: 1 | 2;
+  status: "active" | "complete" | "expired" | "cancelled";
+  timingMode: CascadeTimingMode;
+  startedAt: Date;
+  responseDeadline: Date;
+  completedAt: Date | null;
+}
+
+export interface WorkspaceEnquiryItem {
+  id: string;
+  waveId: string;
+  supplierBusinessId: string;
+  supplierName: string;
+  businessType: "manufacturer" | "dealer" | "workshop";
+  industrialArea: string;
+  city: string;
+  status:
+    | "prepared"
+    | "awaiting_response"
+    | "responded"
+    | "expired"
+    | "cancelled";
+  preparedAt: Date;
+  sharedAt: Date | null;
+  openedAt: Date | null;
+  respondedAt: Date | null;
+  expiresAt: Date;
+  activeTokenCount: number;
+  activeTokenExpiresAt: Date | null;
+  revokedTokenCount: number;
+  canIssueOrReplaceLink: boolean;
+  canMarkShared: boolean;
+}
+
+export interface IncidentSourcingState {
+  canDiscoverDispatch: boolean;
+  canUseAcceleratedDemoTiming: boolean;
+  candidates: WorkspaceCascadeCandidateItem[];
+  wave1: WorkspaceWaveItem | null;
+  wave2: WorkspaceWaveItem | null;
+  wave1Enquiries: WorkspaceEnquiryItem[];
+  actions: WorkspaceCascadeActions;
+  staleWave1Candidates: boolean;
+}
+
 export interface IncidentWorkspaceData {
   generatedAt: Date;
   incident: IncidentWorkspaceDetail;
@@ -505,4 +570,5 @@ export interface IncidentWorkspaceData {
   timelineTotalPages: number;
   timelineOffset: number;
   hasCreationEvent: boolean;
+  sourcing: IncidentSourcingState;
 }

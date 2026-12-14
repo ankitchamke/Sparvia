@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, type SparviaDatabase } from "@/db";
+import { getDb, type SparviaDatabase, type SparviaDbOrTx } from "@/db";
 import {
   businesses,
   businessMemberships,
@@ -149,7 +149,7 @@ export async function requireAuthorisedContext(
 export async function requireWorkspaceScopedIncident(
   ctx: AuthorisedWorkspaceContext,
   incidentId: string,
-  db: SparviaDatabase = getDb(),
+  db: SparviaDbOrTx = getDb(),
 ) {
   assertPermission(ctx.role, "incidents:view_own");
 

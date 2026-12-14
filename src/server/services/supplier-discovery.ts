@@ -12,7 +12,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { getDb, type SparviaDatabase } from "@/db";
+import { getDb, type SparviaDatabase, type SparviaDbOrTx } from "@/db";
 import {
   businessCapabilities,
   businesses,
@@ -57,7 +57,7 @@ export interface DiscoverSuppliersOptions {
 export async function discoverSuppliersForIncident(
   ctx: AuthorisedWorkspaceContext,
   incidentId: string,
-  db?: SparviaDatabase,
+  db?: SparviaDbOrTx,
   options: DiscoverSuppliersOptions = {},
 ): Promise<SupplierDiscoveryResult> {
   assertPermission(ctx.role, "enquiries:discover_dispatch");
