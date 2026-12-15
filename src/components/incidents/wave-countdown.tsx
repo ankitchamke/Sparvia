@@ -14,6 +14,7 @@ export interface WaveCountdownProps {
   waveStatus: "active" | "complete" | "expired" | "cancelled";
   waveNumber?: 1 | 2;
   elapsedHint?: string;
+  compact?: boolean;
 }
 
 /**
@@ -27,6 +28,7 @@ export function WaveCountdown({
   waveStatus,
   waveNumber = 1,
   elapsedHint,
+  compact = false,
 }: WaveCountdownProps) {
   const isClient = useSyncExternalStore(
     subscribeNoop,
@@ -69,6 +71,16 @@ export function WaveCountdown({
   });
 
   if (countdown.isExpired) {
+    if (compact) {
+      return (
+        <span
+          className="font-mono text-xs font-medium text-status-warning-fg tabular-nums"
+          aria-live="off"
+        >
+          Window elapsed (+{countdown.formattedElapsedSinceExpiry})
+        </span>
+      );
+    }
     return (
       <div className="flex flex-wrap items-center gap-2" aria-live="off">
         <StatusBadge variant="warning">
@@ -84,10 +96,21 @@ export function WaveCountdown({
     );
   }
 
+  if (compact) {
+    return (
+      <span
+        className="font-mono text-xs font-medium text-signal-teal tabular-nums"
+        aria-live="off"
+      >
+        {countdown.formattedRemaining} remaining
+      </span>
+    );
+  }
+
   return (
     <div className="flex items-center gap-2" aria-live="off">
       <StatusBadge variant="info">
-        <span className="tabular-nums">{countdown.formattedRemaining}</span>
+        <span className="tabular-nums">{countdown.formattedRemaining}</span>{" "}
         <span>remaining</span>
       </StatusBadge>
     </div>

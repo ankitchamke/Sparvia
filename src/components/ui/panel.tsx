@@ -35,7 +35,7 @@ export function PanelHeader({
     <div
       data-slot="panel-header"
       className={cn(
-        "flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4 sm:px-6",
+        "flex flex-wrap items-start justify-between gap-3 border-b border-border/80 px-5 py-3.5 sm:px-6",
         className,
       )}
       {...props}
@@ -72,7 +72,7 @@ export function PanelFooter({
     <div
       data-slot="panel-footer"
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3.5 sm:px-6",
+        "flex flex-wrap items-center justify-between gap-3 border-t border-border/80 px-5 py-3 sm:px-6",
         className,
       )}
     >

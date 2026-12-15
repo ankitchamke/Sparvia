@@ -9,7 +9,6 @@ import type { IncidentWorkspaceData } from "@/lib/incident-workspace";
 import { NotFoundError } from "@/server/auth/errors";
 import { hasPermission } from "@/server/auth/permissions";
 import { getWorkspaceShellContext } from "@/server/auth/shell-context";
-import { evaluateIncidentCascade } from "@/server/services/cascade";
 import { getIncidentWorkspaceData } from "@/server/services/incident-queries";
 
 export const dynamic = "force-dynamic";
@@ -59,11 +58,6 @@ export default async function IncidentDetailPage({
 
   let workspaceData: IncidentWorkspaceData | null = null;
   try {
-    if (hasPermission(ctx.membership.role, "enquiries:discover_dispatch")) {
-      await evaluateIncidentCascade(ctx.membership, id, undefined, {
-        mode: "auto",
-      });
-    }
     workspaceData = await getIncidentWorkspaceData(
       ctx.membership,
       id,

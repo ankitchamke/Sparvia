@@ -1,11 +1,36 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 06 — Task 06-06A (Wave 2 Escalation and Controlled Live Polling)
-- **Phase Status:** Tasks 06-01, 06-01A, 06-02, 06-03, 06-04, 06-05, and 06-05A owner-approved; Task 06-06A implemented and awaiting owner review (Task 06-06B+ not started)
+- **Current Phase:** Phase 06 — Task 06-06C (Minimal Experience and Reliable Live Synchronisation)
+- **Phase Status:** Tasks 06-01 through 06-06B owner-approved; Task 06-06C implemented and awaiting owner review (Task 06-06D & Task 06-07 not started)
 - **Active Branch:** Phase 06 implementation branch (manually managed by the project owner)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
 
-## Task 06-06A Summary (Wave 2 Escalation & Controlled Live Polling)
+## Task 06-06C Summary (Reliable Live Synchronisation & Minimal Enterprise Experience)
+
+- **Root Cause & Synchronisation Fix (`src/server/services/incident-queries.ts`, `src/lib/cascade.ts`, `src/lib/cascade-polling.ts`, `src/components/incidents/use-cascade-polling.ts`):**
+  - Fixed the `EvaluateCascadeInputSchema` `max(128)` failure triggered when real PostgreSQL UUIDs pushed `getIncidentSourcingSyncDigest` past 128 characters once Wave 1 started (`400 INVALID_EVALUATE_INPUT` silently ignored on every poll). Hashing the full sourcing digest (including candidates, waves, full-precision `shared_at`/`opened_at`/`responded_at`/`response_kind`/`expires_at > now`, offers, reservations, token replacement timestamps, and events) via SHA-256 produces a constant 64-character hex fingerprint across any supplier count.
+  - Added immediate catch-up evaluation on `shouldPoll` `false -> true` transitions and window `focus` restoration alongside `visibilitychange`, protected against concurrent overlap (`inFlight` mutex) and out-of-order stale overwrites (`stateGeneration`), while retaining live polling when Wave 2 is active and open enquiries remain.
+- **Minimal Experience & Progressive Disclosure (`src/components/ui/`, `src/components/shell/`, `src/components/operations/`, `src/components/demo/`, `src/components/guest/`, `src/components/incidents/`):**
+  - Softened visual clutter across shared headers, panels, navigation group headings, operations cards, Demo Controls, and guest headers.
+  - Refined Living Cascade into a calmer canvas with compact concise-status nodes (`Stock confirmed`, `Alternative offered`, `Supplier engaged`, `Awaiting response`, `Unavailable`, `Expired`), replaced verbose dual wave cards and raw dev text with a single Wave Control Bar (`Wave 01 · Active · ... remaining`, `"Live updates"`, expandable timing details), simplified `LivingCascadeDetail` with progressive `<details>` disclosures (`Why this supplier?`, `Enquiry activity`, `Additional offer details`), folded secondary right-column `Incident Details` into accessible collapsibles, and focused `IncidentActivityTimeline` on the 5 newest events by default with `"View all"` expansion preserving every audit record.
+- **Deferred Beyond Task 06-06C:**
+  - **Task 06-06D:** Registered Business Inbox and In-App Notifications (`docs/PRD.md`, `docs/DESIGN.md`, `docs/ROADMAP.md`).
+  - **Task 06-07:** Integration and Security Verification.
+  - Human technical compatibility review (`POST /api/offers/[id]/review`), downtime-aware comparison, transactional single-hold reservations (`reservation_decision` tokens), fulfilment receipt, resolution outcomes, and Historical Evidence Memory (`/evidence`).
+
+## Approved Task 06-06B Summary (Living Cascade & Bounded Escalation Safeguards)
+
+- **Bounded Escalation Safeguards (`src/lib/cascade.ts`, `src/server/services/cascade.ts`, `src/server/services/incident-queries.ts`, `src/app/(workspace)/incidents/[id]/page.tsx`, `src/lib/cascade-polling.ts`):**
+  - **Arrival Suitability (`isOfferSuitableFreshApproved`):** Checks `now.getTime() + offer.etaMinutes * 60_000 <= incident.requiredBy.getTime()` alongside active review approval, physical-stock confirmation, unwithdrawn state, offer validity, full quantity, and `acceptAlternatives` policy so an approved offer arriving after `requiredBy` never stalls Wave 2 expansion while timely boundary offers pause sourcing cleanly and pending offers remain non-blocking.
+  - **Safe Re-Entry Evaluation:** Removed mutation calls from passive SSR `GET /incidents/[id]` (`page.tsx`); immediate catch-up evaluation triggers on real browser client mount via `CascadePollingController.start()` invoking authenticated same-origin `POST /api/incidents/[id]/evaluate` only when `shouldPoll && document.visibilityState === "visible"`.
+- **Living Cascade Visualisation ([src/lib/living-cascade.ts](file:///d:/Projects/Sparvia/src/lib/living-cascade.ts), [src/components/incidents/living-cascade-canvas.tsx](file:///d:/Projects/Sparvia/src/components/incidents/living-cascade-canvas.tsx), [src/components/incidents/living-cascade-detail.tsx](file:///d:/Projects/Sparvia/src/components/incidents/living-cascade-detail.tsx), [src/components/incidents/sourcing-coordination-panel.tsx](file:///d:/Projects/Sparvia/src/components/incidents/sourcing-coordination-panel.tsx), [src/app/globals.css](file:///d:/Projects/Sparvia/src/app/globals.css)):**
+  - Replaces static Wave 1 / Wave 2 lists in [IncidentWorkspaceView](file:///d:/Projects/Sparvia/src/components/incidents/incident-workspace-view.tsx) with Sparvia's Hybrid Expanding Wavefronts + Directional Signal Cascade using SVG paths, crisp node buttons, and CSS transitions (zero external charting/WebGL libraries).
+  - Supports dynamic N-supplier scaling on `md+` (`768px`–`1440px+`), vertical wave-tiered cascade on mobile (`320px`–`767px`), contextual `<LivingCascadeDetail>` node details (`< Prev` / `Next >`), all existing operator controls (`Discover`, `Initiate Wave 1`, `Expand search to Wave 2`, `Generate`/`Replace`/`Copy` guest links preserved in transient state across polls, `Mark as shared`, `"Supplier engaged"`, offer summaries), and persisted `CascadeTransitionSnapshot` animations honoring `prefers-reduced-motion`.
+- **Deferred Beyond Task 06-06B:**
+  - **Task 06-07:** Integration and Security Verification.
+  - Human technical compatibility review (`POST /api/offers/[id]/review`), downtime-aware comparison, transactional single-hold reservations (`reservation_decision` tokens), fulfilment receipt, resolution outcomes, and Historical Evidence Memory (`/evidence`).
+
+## Approved Task 06-06A Summary (Wave 2 Escalation & Controlled Live Polling)
 
 - **Server-Authoritative Escalation, Expiry & Candidate Preservation ([src/lib/cascade.ts](file:///d:/Projects/Sparvia/src/lib/cascade.ts), [src/server/services/cascade.ts](file:///d:/Projects/Sparvia/src/server/services/cascade.ts)):**
   - `evaluateIncidentCascadeCoreInTx` executes under canonical `incidents -> cascade_waves -> enquiries -> guest_tokens` `FOR UPDATE` locks and post-lock timestamps, persists expired unanswered enquiries (`status = 'expired'`, revoking unused guest tokens and emitting `enquiry_expired` without altering `responded` enquiries), transitions completed or overdue active waves (`complete` / `expired` + `wave_expired`), and atomically initiates Wave 2 with prepared enquiries (zero pre-issued guest tokens) bounded strictly by the initial overall sourcing window (`wave1.startedAt + 60m / 3m`).

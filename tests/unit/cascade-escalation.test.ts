@@ -83,21 +83,45 @@ describe("Wave 2 deadlines, offer suitability, and cascade state derivation", ()
     expect(expiredWindow.remainingWindowMs).toBe(0);
   });
 
-  it("distinguishes suitable fresh approved offers from pending, rejected, partial, expired, or withdrawn offers", () => {
+  it("distinguishes suitable fresh approved offers across approval, expiry, withdrawal, qty, alternatives, and ETA boundary rules", () => {
     const now = new Date("2026-12-15T10:01:00.000Z");
-    const incident = { quantity: 2, acceptAlternatives: false };
+    const requiredBy = new Date("2026-12-15T11:01:00.000Z"); // exactly 60 minutes from now
+    const incident = {
+      quantity: 2,
+      acceptAlternatives: false,
+      requiredBy,
+    };
     const baseOffer = {
       matchType: "exact" as const,
       quantityConfirmed: 2,
+      etaMinutes: 45, // arrives at 10:46 < 11:01 requiredBy
       physicalStockConfirmed: true,
-      validUntil: new Date("2026-12-15T11:00:00.000Z"),
+      validUntil: new Date("2026-12-15T11:30:00.000Z"),
       reviewStatus: "approved" as const,
       withdrawnAt: null,
     };
 
+    // Approved offer arriving before requirement blocks
     expect(
       isOfferSuitableFreshApproved({ offer: baseOffer, incident, now }),
     ).toBe(true);
+    // Approved offer arriving at exact requiredBy boundary (now + 60m === 11:01) blocks
+    expect(
+      isOfferSuitableFreshApproved({
+        offer: { ...baseOffer, etaMinutes: 60 },
+        incident,
+        now,
+      }),
+    ).toBe(true);
+    // Approved offer arriving after requiredBy (now + 61m === 11:02 > 11:01) does NOT block
+    expect(
+      isOfferSuitableFreshApproved({
+        offer: { ...baseOffer, etaMinutes: 61 },
+        incident,
+        now,
+      }),
+    ).toBe(false);
+    // Pending offers remain non-blocking even when timely
     expect(
       isOfferSuitableFreshApproved({
         offer: { ...baseOffer, reviewStatus: "pending" },
@@ -363,10 +387,7 @@ describe("Controlled workspace polling lifecycle", () => {
       onPollingStopped: (reason) => stoppedReasons.push(reason),
     });
 
-    controller.start();
-    expect(controller.isRunning()).toBe(true);
-
-    // 1. Slow first request prevents overlapping second request at +10s
+    // 1. Visible mount immediately runs catch-up evaluation once; slow response blocks overlap at +5s
     fetchMock.mockImplementationOnce(
       () =>
         new Promise<Response>((resolve) => {
@@ -374,12 +395,33 @@ describe("Controlled workspace polling lifecycle", () => {
         }),
     );
 
-    await vi.advanceTimersByTimeAsync(CASCADE_POLL_INTERVAL_MS);
+    controller.start();
+    expect(controller.isRunning()).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(controller.isInFlight()).toBe(true);
 
     await vi.advanceTimersByTimeAsync(CASCADE_POLL_INTERVAL_MS);
     expect(fetchMock).toHaveBeenCalledTimes(1); // single-flight prevented overlap!
+
+    // Also verify starting hidden performs zero immediate fetch until tab becomes visible
+    const hiddenFetch = vi.fn<typeof fetch>();
+    const hiddenCtrl = new CascadePollingController({
+      incidentId: "inc-hidden",
+      initialShouldPoll: true,
+      initialSyncFingerprint: "fp-h0",
+      fetchImpl: hiddenFetch,
+      adapter: {
+        setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
+        clearInterval: (id) =>
+          globalThis.clearInterval(id as ReturnType<typeof setInterval>),
+        getVisibilityState: () => "hidden",
+        addVisibilityChangeListener: () => () => {},
+      },
+      onPatch: () => {},
+    });
+    hiddenCtrl.start();
+    expect(hiddenFetch).toHaveBeenCalledTimes(0);
+    hiddenCtrl.dispose();
 
     resolveInFlight!(
       new Response(
@@ -428,5 +470,105 @@ describe("Controlled workspace polling lifecycle", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
     controller.dispose();
     expect(listeners.size).toBe(0);
+  });
+
+  it("catches up on focus restoration and false->true polling activation while discarding stale responses and keeping Wave 2 polling alive", async () => {
+    const focusListeners = new Set<() => void>();
+    const fetchMock = vi.fn<typeof fetch>();
+    const patches: string[] = [];
+
+    const controller = new CascadePollingController({
+      incidentId: "inc-poll-catchup",
+      initialShouldPoll: false,
+      initialSyncFingerprint: "fp-init",
+      intervalMs: CASCADE_POLL_INTERVAL_MS,
+      fetchImpl: fetchMock,
+      adapter: {
+        setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
+        clearInterval: (id) =>
+          globalThis.clearInterval(id as ReturnType<typeof setInterval>),
+        getVisibilityState: () => "visible",
+        addVisibilityChangeListener: () => () => {},
+        addFocusListener: (fn) => {
+          focusListeners.add(fn);
+          return () => focusListeners.delete(fn);
+        },
+      },
+      onPatch: (_patch, fp) => patches.push(fp),
+    });
+
+    controller.start();
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+
+    // 1. Transitioning shouldPoll false -> true triggers immediate catch-up poll
+    let resolveActivationPoll: ((res: Response) => void) | null = null;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveActivationPoll = resolve;
+        }),
+    );
+
+    controller.updateState({ shouldPoll: true, syncFingerprint: "fp-wave1" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 2. Concurrent window focus while in-flight is blocked by single-flight mutex
+    for (const fn of focusListeners) fn();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 3. Explicit state update mid-flight increments generation, so late stale response does not clobber newer fingerprint
+    controller.updateState({ shouldPoll: true, syncFingerprint: "fp-newer" });
+    resolveActivationPoll!(
+      new Response(
+        JSON.stringify({
+          evaluation: { shouldPoll: true },
+          changed: true,
+          syncFingerprint: "fp-stale-old",
+          workspacePatch: { version: 2 } as never,
+        }),
+        { status: 200 },
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(patches).toEqual([]);
+
+    // 4. Focus restoration when idle triggers immediate catch-up and receives Wave 2 patch cleanly
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          evaluation: { shouldPoll: true },
+          changed: true,
+          syncFingerprint: "fp-wave2-engaged",
+          workspacePatch: { version: 3 } as never,
+        }),
+        { status: 200 },
+      ),
+    );
+    for (const fn of focusListeners) fn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(patches).toEqual(["fp-wave2-engaged"]);
+
+    // Verify deriveCascadeSummary keeps shouldPoll active after Wave 2 starts when open enquiries remain
+    expect(
+      deriveCascadeSummary({
+        incidentStatus: "sourcing",
+        hasWave1: true,
+        wave1Status: "expired",
+        wave1ResponseDeadline: new Date("2026-12-15T09:55:00.000Z"),
+        hasWave2: true,
+        wave2Status: "active",
+        openEnquiriesCount: 2,
+        eligibleWave2CandidatesCount: 0,
+        hasActiveReservation: false,
+        hasSuitableFreshApprovedOffer: false,
+        hasAnyFreshNonRejectedOffer: false,
+        overallSourcingEndsAt: new Date("2026-12-15T10:55:00.000Z"),
+        now: new Date("2026-12-15T10:00:00.000Z"),
+      }).shouldPoll,
+    ).toBe(true);
+
+    controller.dispose();
+    expect(focusListeners.size).toBe(0);
   });
 });

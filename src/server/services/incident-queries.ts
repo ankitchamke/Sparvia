@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import {
   and,
   asc,
@@ -490,6 +491,7 @@ export async function getIncidentWorkspaceData(
       incident: {
         quantity: incident.quantity,
         acceptAlternatives: incident.acceptAlternatives,
+        requiredBy: incident.requiredBy,
       },
       now,
     }),
@@ -810,11 +812,12 @@ export async function getIncidentSourcingSyncDigest(
     .select({
       status: incidents.status,
       version: incidents.version,
+      candidatesSig: sql<string>`coalesce((select string_agg(cc.supplier_business_id::text || ':' || cc.rank::text || ':' || cc.assigned_wave::text || ':' || case when b.active then '1' else '0' end, '|' order by cc.rank, cc.supplier_business_id) from "cascade_candidates" cc inner join "businesses" b on b."workspace_id" = cc."workspace_id" and b."id" = cc."supplier_business_id" where cc."workspace_id" = "incidents"."workspace_id" and cc."incident_id" = "incidents"."id"), '')`,
       wavesSig: sql<string>`coalesce((select string_agg(cw.wave_number::text || ':' || cw.status::text, ',' order by cw.wave_number) from "cascade_waves" cw where cw."workspace_id" = "incidents"."workspace_id" and cw."incident_id" = "incidents"."id"), '')`,
-      enquiriesSig: sql<string>`coalesce((select string_agg(e.id::text || ':' || e.status::text || ':' || coalesce(extract(epoch from e.shared_at)::bigint::text, '0') || ':' || coalesce(extract(epoch from e.opened_at)::bigint::text, '0') || ':' || coalesce(extract(epoch from e.responded_at)::bigint::text, '0') || ':' || case when e.expires_at > ${nowIso}::timestamptz then '1' else '0' end, '|' order by e.id) from "enquiries" e where e."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '')`,
-      offersSig: sql<string>`coalesce((select string_agg(o.id::text || ':' || o.review_status::text || ':' || coalesce(extract(epoch from o.withdrawn_at)::bigint::text, '0') || ':' || case when o.valid_until > ${nowIso}::timestamptz then '1' else '0' end, '|' order by o.id) from "offers" o where o."workspace_id" = "incidents"."workspace_id" and o."incident_id" = "incidents"."id"), '')`,
+      enquiriesSig: sql<string>`coalesce((select string_agg(e.id::text || ':' || e.status::text || ':' || coalesce(e.shared_at::text, '0') || ':' || coalesce(e.opened_at::text, '0') || ':' || coalesce(e.responded_at::text, '0') || ':' || coalesce(e.response_kind::text, '0') || ':' || case when e.expires_at > ${nowIso}::timestamptz then '1' else '0' end, '|' order by e.id) from "enquiries" e where e."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '')`,
+      offersSig: sql<string>`coalesce((select string_agg(o.id::text || ':' || o.review_status::text || ':' || coalesce(o.withdrawn_at::text, '0') || ':' || case when o.valid_until > ${nowIso}::timestamptz then '1' else '0' end, '|' order by o.id) from "offers" o where o."workspace_id" = "incidents"."workspace_id" and o."incident_id" = "incidents"."id"), '')`,
       reservationsSig: sql<string>`coalesce((select string_agg(r.id::text || ':' || r.status::text, '|' order by r.id) from "reservations" r where r."workspace_id" = "incidents"."workspace_id" and r."incident_id" = "incidents"."id"), '')`,
-      tokensCount: sql<number>`(select count(*)::int from "guest_tokens" gt inner join "enquiries" e on e."workspace_id" = gt."workspace_id" and e."id" = gt."enquiry_id" where gt."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id" and gt."purpose" = 'enquiry_response' and gt."revoked_at" is null and gt."used_at" is null and gt."expires_at" > ${nowIso}::timestamptz)`,
+      tokensSig: sql<string>`coalesce((select count(*) filter (where gt."purpose" = 'enquiry_response' and gt."revoked_at" is null and gt."used_at" is null and gt."expires_at" > ${nowIso}::timestamptz)::text || ':' || count(*) filter (where gt."purpose" = 'enquiry_response' and gt."revoked_at" is not null)::text || ':' || coalesce(max(gt."created_at")::text, '0') from "guest_tokens" gt inner join "enquiries" e on e."workspace_id" = gt."workspace_id" and e."id" = gt."enquiry_id" where gt."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '0:0:0')`,
       eventsCount: sql<number>`(select count(*)::int from "incident_events" ie where ie."workspace_id" = "incidents"."workspace_id" and ie."incident_id" = "incidents"."id")`,
     })
     .from(incidents)
@@ -831,5 +834,6 @@ export async function getIncidentSourcingSyncDigest(
     return "missing";
   }
 
-  return `${row.status}|v${row.version}|w:${row.wavesSig}|e:${row.enquiriesSig}|o:${row.offersSig}|r:${row.reservationsSig}|t:${row.tokensCount}|ev:${row.eventsCount}`;
+  const rawDigest = `${row.status}|v${row.version}|c:${row.candidatesSig}|w:${row.wavesSig}|e:${row.enquiriesSig}|o:${row.offersSig}|r:${row.reservationsSig}|t:${row.tokensSig}|ev:${row.eventsCount}`;
+  return createHash("sha256").update(rawDigest).digest("hex");
 }

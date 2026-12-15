@@ -1216,6 +1216,7 @@ async function evaluateIncidentCascadeCoreInTx(
       status: incidents.status,
       quantity: incidents.quantity,
       acceptAlternatives: incidents.acceptAlternatives,
+      requiredBy: incidents.requiredBy,
       version: incidents.version,
     })
     .from(incidents)
@@ -1570,6 +1571,7 @@ async function evaluateIncidentCascadeCoreInTx(
       id: offers.id,
       matchType: offers.matchType,
       quantityConfirmed: offers.quantityConfirmed,
+      etaMinutes: offers.etaMinutes,
       physicalStockConfirmed: offers.physicalStockConfirmed,
       validUntil: offers.validUntil,
       reviewStatus: offers.reviewStatus,
@@ -1639,6 +1641,7 @@ async function evaluateIncidentCascadeCoreInTx(
       incident: {
         quantity: lockedIncident.quantity,
         acceptAlternatives: lockedIncident.acceptAlternatives,
+        requiredBy: lockedIncident.requiredBy,
       },
       now,
     }),

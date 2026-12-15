@@ -27,7 +27,7 @@ export type DispatchWave1Input = z.infer<typeof DispatchWave1InputSchema>;
 
 export const EvaluateCascadeInputSchema = z.strictObject({
   mode: z.enum(["auto", "manual_expand"]).default("auto"),
-  knownFingerprint: z.string().max(128).optional(),
+  knownFingerprint: z.string().max(256).optional(),
 });
 
 export type EvaluateCascadeInput = z.infer<typeof EvaluateCascadeInputSchema>;
@@ -275,11 +275,14 @@ export function computeWave2Deadlines(params: {
  * - fresh / unexpired (`validUntil > now`)
  * - covers full required incident quantity
  * - respects `acceptAlternatives`
+ * - conservative evaluation-time estimated arrival (`now + etaMinutes`) does not
+ *   exceed `incident.requiredBy` (`<= requiredBy`)
  */
 export function isOfferSuitableFreshApproved(params: {
   offer: {
     matchType: "exact" | "alternative";
     quantityConfirmed: number;
+    etaMinutes: number;
     physicalStockConfirmed: boolean;
     validUntil: Date;
     reviewStatus: "pending" | "approved" | "rejected";
@@ -288,6 +291,7 @@ export function isOfferSuitableFreshApproved(params: {
   incident: {
     quantity: number;
     acceptAlternatives: boolean;
+    requiredBy: Date;
   };
   now: Date;
 }): boolean {
@@ -298,6 +302,10 @@ export function isOfferSuitableFreshApproved(params: {
   if (offer.validUntil.getTime() <= now.getTime()) return false;
   if (offer.quantityConfirmed < incident.quantity) return false;
   if (offer.matchType === "alternative" && !incident.acceptAlternatives) {
+    return false;
+  }
+  const estimatedArrivalMs = now.getTime() + offer.etaMinutes * 60_000;
+  if (estimatedArrivalMs > incident.requiredBy.getTime()) {
     return false;
   }
   return true;

@@ -37,6 +37,7 @@ export interface CascadePollingTimerAdapter {
   clearInterval: (id: unknown) => void;
   getVisibilityState: () => "visible" | "hidden";
   addVisibilityChangeListener: (listener: () => void) => () => void;
+  addFocusListener?: (listener: () => void) => () => void;
   createAbortController?: () => AbortController;
 }
 
@@ -79,11 +80,13 @@ export class CascadePollingController {
 
   private shouldPoll: boolean;
   private knownFingerprint: string | undefined;
+  private stateGeneration = 0;
   private disposed = false;
   private inFlight = false;
   private intervalId: unknown = null;
   private activeAbortController: AbortController | null = null;
   private removeVisibilityListener: (() => void) | null = null;
+  private removeFocusListener: (() => void) | null = null;
 
   constructor(options: CascadePollingControllerOptions) {
     this.incidentId = options.incidentId;
@@ -103,7 +106,18 @@ export class CascadePollingController {
         () => this.handleVisibilityChange(),
       );
     }
+    if (!this.removeFocusListener && this.adapter.addFocusListener) {
+      this.removeFocusListener = this.adapter.addFocusListener(() =>
+        this.handleWindowFocus(),
+      );
+    }
     this.syncTimer();
+    if (
+      this.shouldPoll &&
+      this.adapter.getVisibilityState() === "visible"
+    ) {
+      void this.pollOnce();
+    }
   }
 
   updateState(params: {
@@ -111,6 +125,7 @@ export class CascadePollingController {
     syncFingerprint?: string;
   }): void {
     if (this.disposed) return;
+    this.stateGeneration += 1;
     if (params.syncFingerprint) {
       this.knownFingerprint = params.syncFingerprint;
     }
@@ -126,6 +141,9 @@ export class CascadePollingController {
     }
 
     this.syncTimer();
+    if (!wasPolling && this.adapter.getVisibilityState() === "visible") {
+      void this.pollOnce();
+    }
   }
 
   isRunning(): boolean {
@@ -147,6 +165,10 @@ export class CascadePollingController {
     if (this.removeVisibilityListener) {
       this.removeVisibilityListener();
       this.removeVisibilityListener = null;
+    }
+    if (this.removeFocusListener) {
+      this.removeFocusListener();
+      this.removeFocusListener = null;
     }
     this.onPollingStopped?.("disposed");
   }
@@ -187,6 +209,14 @@ export class CascadePollingController {
     }
   }
 
+  private handleWindowFocus(): void {
+    if (this.disposed) return;
+    if (this.shouldPoll && this.adapter.getVisibilityState() === "visible") {
+      this.syncTimer();
+      void this.pollOnce();
+    }
+  }
+
   async pollOnce(): Promise<void> {
     if (
       this.disposed ||
@@ -198,6 +228,7 @@ export class CascadePollingController {
     }
 
     this.inFlight = true;
+    const sentGeneration = this.stateGeneration;
     const controller =
       this.adapter.createAbortController?.() ?? new AbortController();
     this.activeAbortController = controller;
@@ -235,6 +266,11 @@ export class CascadePollingController {
         | CascadeEvaluateApiResponse
         | null;
       if (!payload || this.disposed) return;
+
+      // Discard stale responses that started before an explicit state update
+      if (this.stateGeneration !== sentGeneration) {
+        return;
+      }
 
       this.knownFingerprint = payload.syncFingerprint;
       this.shouldPoll = payload.evaluation.shouldPoll;

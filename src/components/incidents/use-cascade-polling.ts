@@ -50,6 +50,10 @@ export function useCascadePolling({
           return () =>
             document.removeEventListener("visibilitychange", listener);
         },
+        addFocusListener: (listener) => {
+          window.addEventListener("focus", listener);
+          return () => window.removeEventListener("focus", listener);
+        },
         createAbortController: () => new AbortController(),
       },
       onPatch: (patch, nextFingerprint) =>

@@ -390,7 +390,7 @@ export function GuestEnquiryExperience({
       <Panel>
         <PanelHeader className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
+            <span className="font-mono text-xs font-medium text-text-secondary">
               Request {enquiry.reference}
             </span>
             <StatusBadge variant="info">No account required</StatusBadge>
@@ -468,8 +468,8 @@ export function GuestEnquiryExperience({
 
           {requestedSpecEntries.length > 0 ? (
             <div className="space-y-2">
-              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                Requested Technical Specifications
+              <h2 className="text-xs font-medium text-text-secondary">
+                Requested technical specifications
               </h2>
               <dl className="divide-y divide-border rounded-lg border border-border bg-surface">
                 {requestedSpecEntries.map((entry) => (

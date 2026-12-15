@@ -21,6 +21,7 @@ import {
   reservations,
   workspaces,
 } from "@/db/schema";
+import { EvaluateCascadeInputSchema } from "@/lib/cascade";
 import { assertSafeIntegrationDatabaseEnv } from "@/lib/env";
 import { ForbiddenError, NotFoundError } from "@/server/auth/errors";
 import { hashGuestToken } from "@/server/auth/guest-tokens";
@@ -31,13 +32,19 @@ import {
   initiateWaveOne,
   persistIncidentDiscoverySnapshot,
 } from "@/server/services/cascade";
-import { submitGuestEnquiryResponse } from "@/server/services/guest-responses";
+import {
+  recordGuestEnquiryOpened,
+  submitGuestEnquiryResponse,
+} from "@/server/services/guest-responses";
 import {
   GuestTokenError,
   issueEnquiryGuestToken,
   validateEnquiryGuestToken,
 } from "@/server/services/guest-tokens";
-import { getIncidentWorkspaceData } from "@/server/services/incident-queries";
+import {
+  getIncidentSourcingSyncDigest,
+  getIncidentWorkspaceData,
+} from "@/server/services/incident-queries";
 import { getOperationsDashboardData } from "@/server/services/operations-dashboard";
 
 if (existsSync(".env.local")) {
@@ -367,7 +374,7 @@ describe("PostgreSQL integration: Task 06-06A Wave 2 escalation, expiry, guards 
     } finally {
       await cleanupWorkspaces(db, createdWorkspaces);
     }
-  });
+  }, 45_000);
 
   it("escalates after Wave 1 deadline even with pending offers, allows late valid Wave 1 response, and expires unanswered enquiries at overall window without overwriting responded ones", async () => {
     const db = drizzle(pool, { schema });
@@ -726,7 +733,76 @@ describe("PostgreSQL integration: Task 06-06A Wave 2 escalation, expiry, guards 
     } finally {
       await cleanupWorkspaces(db, createdWorkspaces);
     }
-  });
+  }, 45_000);
+
+  it("blocks expansion at exact arrival boundary and allows expansion when approved offer ETA exceeds requiredBy", async () => {
+    const db = drizzle(pool, { schema });
+    const createdWorkspaces: string[] = [];
+    const t0 = new Date("2026-12-15T11:30:00.000Z");
+
+    try {
+      const fxD = await seedFiveBusinessIncident(db, t0, {
+        timingMode: "standard",
+        quantity: 1,
+        urgency: "critical",
+      });
+      createdWorkspaces.push(fxD.workspaceId);
+
+      const tokD1 = await issueEnquiryGuestToken(
+        fxD.opCtx,
+        fxD.wave1.enquiries[0]!.enquiryId,
+        db,
+        { now: new Date(t0.getTime() + 1_000) },
+      );
+      const etaOffer = await submitGuestEnquiryResponse(
+        tokD1.token,
+        {
+          responseKind: "exact",
+          actualManufacturer: "SP Industrial",
+          actualPartNumber: "SP-VFD-075",
+          quantityConfirmed: 1,
+          unitPriceInr: "800",
+          transportCostInr: "0",
+          etaMinutes: 234, // evaluated at t0 + 6m -> 234 + 6 = 240m === requiredBy (exact boundary)
+          condition: "new",
+          validUntilIso: new Date(t0.getTime() + 60 * 60 * 1000).toISOString(),
+          physicalStockConfirmed: true,
+        },
+        db,
+        { now: new Date(t0.getTime() + 10_000) },
+      );
+      await db
+        .update(offers)
+        .set({ reviewStatus: "approved" })
+        .where(eq(offers.id, etaOffer.offerId!));
+
+      const evalAtBoundary = await evaluateIncidentCascade(
+        fxD.opCtx,
+        fxD.incidentId,
+        db,
+        { now: new Date(t0.getTime() + 6 * 60 * 1000) },
+      );
+      expect(evalAtBoundary.escalatedToWave2).toBe(false);
+      expect(evalAtBoundary.blockedReason).toBe("suitable_approved_offer");
+
+      // Advance ETA by 1 minute so estimated arrival (t0 + 241m) exceeds requiredBy (t0 + 240m) -> Wave 2 opens!
+      await db
+        .update(offers)
+        .set({ etaMinutes: 235 })
+        .where(eq(offers.id, etaOffer.offerId!));
+
+      const evalTooLate = await evaluateIncidentCascade(
+        fxD.opCtx,
+        fxD.incidentId,
+        db,
+        { now: new Date(t0.getTime() + 6 * 60 * 1000) },
+      );
+      expect(evalTooLate.escalatedToWave2).toBe(true);
+      expect(evalTooLate.escalationReason).toBe("wave1_deadline_elapsed");
+    } finally {
+      await cleanupWorkspaces(db, createdWorkspaces);
+    }
+  }, 45_000);
 
   it("serialises concurrent evaluations across PostgreSQL connections, rolls back failed transactions cleanly, and isolates workspaces/archived demos", async () => {
     const dbA = drizzle(pool, { schema });
@@ -824,4 +900,102 @@ describe("PostgreSQL integration: Task 06-06A Wave 2 escalation, expiry, guards 
       await cleanupWorkspaces(dbA, createdWorkspaces);
     }
   });
+
+  it("produces compact EvaluateCascadeInputSchema-valid sync digests across link, share, engage, response, Wave 2, and expiry transitions", async () => {
+    const db = drizzle(pool, { schema });
+    const createdWorkspaces: string[] = [];
+    const t0 = new Date("2026-12-15T13:00:00.000Z");
+
+    try {
+      const fx = await seedFiveBusinessIncident(db, t0, {
+        timingMode: "accelerated_demo",
+      });
+      createdWorkspaces.push(fx.workspaceId);
+
+      const digests: string[] = [];
+      const captureDigest = async (at: Date) => {
+        const d = await getIncidentSourcingSyncDigest(
+          fx.opCtx,
+          fx.incidentId,
+          db,
+          at,
+        );
+        expect(d).toMatch(/^[a-f0-9]{64}$/);
+        expect(
+          EvaluateCascadeInputSchema.safeParse({
+            mode: "auto",
+            knownFingerprint: d,
+          }).success,
+        ).toBe(true);
+        return d;
+      };
+
+      const dWave1Init = await captureDigest(new Date(t0.getTime() + 100));
+      expect(await captureDigest(new Date(t0.getTime() + 100))).toBe(dWave1Init);
+      digests.push(dWave1Init);
+
+      const enq1Id = fx.wave1.enquiries[0]!.enquiryId;
+      const enq2Id = fx.wave1.enquiries[1]!.enquiryId;
+
+      // 1. Link issued
+      await issueEnquiryGuestToken(fx.opCtx, enq1Id, db, {
+        now: new Date(t0.getTime() + 1_000),
+      });
+      digests.push(await captureDigest(new Date(t0.getTime() + 1_500)));
+
+      // 2. Replacement link issued
+      const repTok = await issueEnquiryGuestToken(fx.opCtx, enq1Id, db, {
+        now: new Date(t0.getTime() + 2_000),
+      });
+      digests.push(await captureDigest(new Date(t0.getTime() + 2_500)));
+
+      // 3. Marked shared
+      await acknowledgeEnquiryShared(fx.opCtx, enq1Id, db, {
+        now: new Date(t0.getTime() + 3_000),
+      });
+      digests.push(await captureDigest(new Date(t0.getTime() + 3_500)));
+
+      // 4. Supplier explicitly engaged (clicked option)
+      await recordGuestEnquiryOpened(repTok.token, db, {
+        now: new Date(t0.getTime() + 4_000),
+      });
+      digests.push(await captureDigest(new Date(t0.getTime() + 4_500)));
+
+      // 5. Unavailable response submitted + Wave 2 escalation when second supplier unavailable
+      await submitGuestEnquiryResponse(
+        repTok.token,
+        { responseKind: "unavailable" },
+        db,
+        { now: new Date(t0.getTime() + 5_000) },
+      );
+      digests.push(await captureDigest(new Date(t0.getTime() + 5_500)));
+
+      const tok2 = await issueEnquiryGuestToken(fx.opCtx, enq2Id, db, {
+        now: new Date(t0.getTime() + 6_000),
+      });
+      await submitGuestEnquiryResponse(
+        tok2.token,
+        { responseKind: "unavailable" },
+        db,
+        { now: new Date(t0.getTime() + 7_000) },
+      );
+      digests.push(await captureDigest(new Date(t0.getTime() + 7_500)));
+
+      const wsWave2 = await getIncidentWorkspaceData(
+        fx.opCtx,
+        fx.incidentId,
+        db,
+        { now: new Date(t0.getTime() + 7_500) },
+      );
+      expect(wsWave2.sourcing.wave2).not.toBeNull();
+      expect(wsWave2.sourcing.shouldPoll).toBe(true);
+
+      // 6. Expiry transitions change digest cleanly too
+      digests.push(await captureDigest(new Date(t0.getTime() + 185_000)));
+
+      expect(new Set(digests).size).toBe(digests.length);
+    } finally {
+      await cleanupWorkspaces(db, createdWorkspaces);
+    }
+  }, 45_000);
 });

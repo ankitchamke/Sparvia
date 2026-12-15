@@ -51,10 +51,10 @@ export function SidebarNav({
       : "sr-only xl:not-sr-only";
 
   const groupHeadingClass = isDrawer
-    ? "px-2.5 pb-1.5 font-mono text-[11px] font-medium tracking-wider text-petroleum-muted/80 uppercase"
+    ? "px-2.5 pb-1.5 text-[11px] font-medium text-petroleum-muted/75"
     : isAlwaysCompact
       ? "sr-only"
-      : "sr-only xl:not-sr-only xl:block xl:px-2.5 xl:pb-1.5 xl:font-mono xl:text-[11px] xl:font-medium xl:tracking-wider xl:text-petroleum-muted/80 xl:uppercase";
+      : "sr-only xl:not-sr-only xl:block xl:px-2.5 xl:pb-1.5 xl:text-[11px] xl:font-medium xl:text-petroleum-muted/75";
 
   const compactDividerClass = isDrawer
     ? "hidden"

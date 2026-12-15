@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import {
   LiveDowntimeCost,
@@ -267,8 +267,8 @@ export function IncidentWorkspaceView({
             <PanelHeader>
               <SectionHeader
                 headingId="sourcing-coordination-heading"
-                title="Sourcing Coordination"
-                description="Track supplier discovery and sourcing progress."
+                title="Living Cascade"
+                description="Two-wave supplier discovery and live confirmation network."
                 badge={
                   <StatusBadge
                     variant={
@@ -312,8 +312,11 @@ export function IncidentWorkspaceView({
                 data.sourcing.wave1 !== null ? (
                 <SourcingCoordinationPanel
                   incidentId={incident.id}
+                  incidentReference={incident.reference}
                   incidentStatus={incident.status}
                   componentName={incident.componentName}
+                  partNumber={incident.partNumber}
+                  quantity={incident.quantity}
                   urgency={incident.urgency}
                   generatedAtIso={generatedAtIso}
                   sourcing={data.sourcing}
@@ -354,16 +357,12 @@ export function IncidentWorkspaceView({
               <SectionHeader
                 headingId="incident-details-heading"
                 title="Incident Details"
-                description="Component specifications and sourcing requirements."
               />
             </PanelHeader>
 
             <PanelContent className="divide-y divide-border p-0 sm:p-0">
-              {/* 13.1 Component Details */}
+              {/* Primary Request Summary */}
               <section className="space-y-2.5 p-5 sm:px-6">
-                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                  Component Details
-                </h3>
                 <dl className="space-y-2 text-xs">
                   <div className="flex justify-between gap-3">
                     <dt className="text-text-secondary">Component</dt>
@@ -389,27 +388,8 @@ export function IncidentWorkspaceView({
                       {incident.partNumber ?? "Unknown"}
                     </dd>
                   </div>
-                </dl>
-              </section>
-
-              {/* 13.2 Technical Specifications */}
-              <section className="space-y-2.5 p-5 sm:px-6">
-                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                  Technical Specifications
-                </h3>
-                <TechnicalSpecifications
-                  technicalSpecs={incident.technicalSpecs}
-                />
-              </section>
-
-              {/* 13.3 Sourcing Requirements */}
-              <section className="space-y-2.5 p-5 sm:px-6">
-                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                  Sourcing Requirements
-                </h3>
-                <dl className="space-y-2 text-xs">
                   <div className="flex justify-between gap-3">
-                    <dt className="text-text-secondary">Quantity required</dt>
+                    <dt className="text-text-secondary">Quantity</dt>
                     <dd className="text-right font-mono font-medium tabular-nums text-text-primary">
                       {incident.quantity}
                     </dd>
@@ -420,40 +400,67 @@ export function IncidentWorkspaceView({
                       <LocalDateTime iso={requiredByIso} />
                     </dd>
                   </div>
+                </dl>
+              </section>
+
+              {/* Technical Specifications (Collapsible, open by default for quick review) */}
+              <details open className="group p-5 sm:px-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-text-primary [&::-webkit-details-marker]:hidden">
+                  <span>Technical specifications</span>
+                  <ChevronDown
+                    className="h-4 w-4 text-text-secondary transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="mt-3">
+                  <TechnicalSpecifications
+                    technicalSpecs={incident.technicalSpecs}
+                  />
+                </div>
+              </details>
+
+              {/* Logistics & Alternatives */}
+              <details className="group p-5 sm:px-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-text-primary [&::-webkit-details-marker]:hidden">
+                  <span>Logistics requirements</span>
+                  <ChevronDown
+                    className="h-4 w-4 text-text-secondary transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <dl className="mt-3 space-y-2 text-xs">
                   <div className="flex justify-between gap-3">
-                    <dt className="text-text-secondary">
-                      Collection / delivery
-                    </dt>
+                    <dt className="text-text-secondary">Collection / delivery</dt>
                     <dd className="text-right text-text-primary">
                       {formatCollectionPreferenceLabel(
                         incident.collectionPreference,
                       )}
                     </dd>
                   </div>
-                  <div className="space-y-0.5 pt-1">
-                    <dt className="text-text-secondary">
-                      Alternative components
-                    </dt>
-                    <dd className="text-text-primary">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-text-secondary">Alternatives</dt>
+                    <dd className="text-right text-text-primary">
                       {incident.acceptAlternatives
-                        ? "Permitted for review — requires human technical compatibility approval before reservation."
-                        : "Exact match only — substitute proposals disallowed."}
+                        ? "Permitted (review required)"
+                        : "Exact match only"}
                     </dd>
                   </div>
                 </dl>
-              </section>
+              </details>
 
-              {/* 13.4 Incident Information */}
-              <section className="space-y-2.5 p-5 sm:px-6">
-                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                  Incident Information
-                </h3>
-                <dl className="space-y-2 text-xs">
+              {/* Incident Information */}
+              <details className="group p-5 sm:px-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-text-primary [&::-webkit-details-marker]:hidden">
+                  <span>Incident information</span>
+                  <ChevronDown
+                    className="h-4 w-4 text-text-secondary transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <dl className="mt-3 space-y-2 text-xs">
                   {requestingBusiness ? (
                     <div className="space-y-0.5">
-                      <dt className="text-text-secondary">
-                        Requesting business
-                      </dt>
+                      <dt className="text-text-secondary">Requesting business</dt>
                       <dd className="font-medium text-text-primary">
                         {requestingBusiness.name}
                         <span className="block font-normal text-text-secondary">
@@ -481,23 +488,25 @@ export function IncidentWorkspaceView({
                   ) : null}
                   {incident.description ? (
                     <div className="space-y-0.5 pt-1">
-                      <dt className="text-text-secondary">
-                        Problem description
-                      </dt>
+                      <dt className="text-text-secondary">Description</dt>
                       <dd className="leading-relaxed text-text-primary whitespace-pre-line">
                         {incident.description}
                       </dd>
                     </div>
                   ) : null}
                 </dl>
-              </section>
+              </details>
 
-              {/* 13.5 Operational Impact */}
-              <section className="space-y-2.5 p-5 sm:px-6">
-                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                  Operational Impact
-                </h3>
-                <dl className="space-y-2 text-xs">
+              {/* Operational Impact */}
+              <details className="group p-5 sm:px-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-text-primary [&::-webkit-details-marker]:hidden">
+                  <span>Operational impact</span>
+                  <ChevronDown
+                    className="h-4 w-4 text-text-secondary transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <dl className="mt-3 space-y-2 text-xs">
                   <div className="flex justify-between gap-3">
                     <dt className="text-text-secondary">Downtime started</dt>
                     <dd className="text-right font-mono text-text-primary">
@@ -505,15 +514,13 @@ export function IncidentWorkspaceView({
                     </dd>
                   </div>
                   <div className="flex justify-between gap-3">
-                    <dt className="text-text-secondary">
-                      Estimated hourly rate
-                    </dt>
+                    <dt className="text-text-secondary">Hourly downtime rate</dt>
                     <dd className="text-right font-mono tabular-nums text-text-primary">
                       {formatPaiseAsInr(incident.downtimeRatePaise)}
                     </dd>
                   </div>
                 </dl>
-              </section>
+              </details>
             </PanelContent>
           </Panel>
         </aside>

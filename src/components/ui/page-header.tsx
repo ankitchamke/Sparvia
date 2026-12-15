@@ -22,13 +22,13 @@ export function PageHeader({
     <header
       data-slot="page-header"
       className={cn(
-        "flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-2.5 border-b border-border/80 pb-4 sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
-      <div className="min-w-0 space-y-1.5">
+      <div className="min-w-0 space-y-1">
         {eyebrow ? (
-          <p className="font-mono text-xs font-medium uppercase tracking-wider text-text-secondary">
+          <p className="text-xs font-medium text-text-secondary">
             {eyebrow}
           </p>
         ) : null}

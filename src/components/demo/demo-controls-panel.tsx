@@ -178,8 +178,8 @@ export function DemoControlsPanel({ snapshot }: DemoControlsPanelProps) {
       <Panel>
         <PanelHeader>
           <SectionHeader
-            title="Current Demonstration Run"
-            description="Durable workspace-isolated state backed by Neon PostgreSQL. All businesses and incidents are fictional Nagpur demo data."
+            title="Current demonstration run"
+            description="Isolated workspace state backed by PostgreSQL using fictional Nagpur participants."
             badge={
               <StatusBadge
                 variant={
@@ -192,36 +192,36 @@ export function DemoControlsPanel({ snapshot }: DemoControlsPanelProps) {
                 icon={<FlaskConical className="h-3.5 w-3.5" />}
               >
                 {!snapshot.workspaceActive
-                  ? "Workspace Not Initialised"
+                  ? "Workspace pending"
                   : run?.isExpired
-                    ? "Demo Run Expired"
-                    : "Synthetic Workspace Active"}
+                    ? "Run expired"
+                    : "Active"}
               </StatusBadge>
             }
           />
         </PanelHeader>
         <PanelContent className="space-y-4">
-          <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border border-border bg-canvas px-3.5 py-2.5">
-              <dt className="font-mono text-[11px] text-text-secondary">
+          <dl className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-lg border border-border bg-canvas/50 text-xs sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+            <div className="px-3.5 py-2.5">
+              <dt className="text-[11px] font-medium text-text-secondary">
                 Environment
               </dt>
               <dd className="mt-1 font-medium text-text-primary">
                 Synthetic Nagpur Demo
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-canvas px-3.5 py-2.5">
-              <dt className="font-mono text-[11px] text-text-secondary">
-                Requesting Business
+            <div className="px-3.5 py-2.5">
+              <dt className="text-[11px] font-medium text-text-secondary">
+                Requesting business
               </dt>
               <dd className="mt-1 font-medium text-text-primary">
                 {snapshot.requestingBusinessName ??
                   APPROVED_DEMO_SCENARIO_SPEC.requestingBusinessName}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-canvas px-3.5 py-2.5">
-              <dt className="font-mono text-[11px] text-text-secondary">
-                Isolated Workspace
+            <div className="px-3.5 py-2.5">
+              <dt className="text-[11px] font-medium text-text-secondary">
+                Isolated workspace
               </dt>
               <dd className="mt-1 font-mono font-medium text-text-primary">
                 {snapshot.workspaceActive
@@ -229,9 +229,9 @@ export function DemoControlsPanel({ snapshot }: DemoControlsPanelProps) {
                   : `Pending start (${snapshot.archivedDemoWorkspacesCount} archived)`}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-canvas px-3.5 py-2.5">
-              <dt className="font-mono text-[11px] text-text-secondary">
-                Timing Mode
+            <div className="px-3.5 py-2.5">
+              <dt className="text-[11px] font-medium text-text-secondary">
+                Timing mode
               </dt>
               <dd className="mt-1 font-mono font-medium text-text-primary">
                 {run?.timingMode === "accelerated_demo"
@@ -349,8 +349,8 @@ export function DemoControlsPanel({ snapshot }: DemoControlsPanelProps) {
         <PanelContent className="space-y-5">
           {/* Quick-Start Configuration */}
           <fieldset className="space-y-2.5">
-            <legend className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-              1 · Starting Configuration
+            <legend className="text-xs font-medium text-text-secondary">
+              1 · Starting configuration
             </legend>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
@@ -409,8 +409,8 @@ export function DemoControlsPanel({ snapshot }: DemoControlsPanelProps) {
 
           {/* Timing Mode Selector */}
           <fieldset className="space-y-2.5">
-            <legend className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-              2 · Escalation &amp; Enquiry Timing
+            <legend className="text-xs font-medium text-text-secondary">
+              2 · Escalation &amp; enquiry timing
             </legend>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button

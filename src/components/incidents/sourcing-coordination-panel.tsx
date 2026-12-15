@@ -2,53 +2,48 @@
 
 import {
   AlertTriangle,
-  Check,
-  Clock,
-  Copy,
+  ChevronDown,
   Info,
-  Link2,
   Radar,
   RefreshCw,
   Send,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LocalDateTime } from "@/components/incidents/elapsed-downtime";
+import { LivingCascadeCanvas } from "@/components/incidents/living-cascade-canvas";
+import {
+  type InMemoryGuestLinkState,
+  LivingCascadeDetail,
+} from "@/components/incidents/living-cascade-detail";
 import { WaveCountdown } from "@/components/incidents/wave-countdown";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatBusinessTypeLabel } from "@/lib/business-network";
 import {
-  formatEscalationReasonLabel,
   type CascadeTimingMode,
+  formatEscalationReasonLabel,
 } from "@/lib/cascade";
 import type { CascadeEvaluateApiResponse } from "@/lib/cascade-polling";
-import { resolveEffectiveEnquiryStatus } from "@/lib/demo-controls";
-import {
-  formatOfferConditionLabel,
-  formatOfferReviewStatusPresentation,
-} from "@/lib/guest-responses";
-import { formatCurrencyPaiseAsInr } from "@/lib/incidents";
 import type {
   IncidentSourcingState,
   SerializedIncidentWorkspacePatch,
-  WorkspaceCascadeCandidateItem,
-  WorkspaceEnquiryItem,
 } from "@/lib/incident-workspace";
+import {
+  buildLivingCascadeModel,
+  type CascadeTransitionSnapshot,
+  diffCascadeTransitions,
+  type LivingCascadeTransitionEvent,
+  snapshotCascadeTransitions,
+} from "@/lib/living-cascade";
 import type { IncidentUrgency } from "@/lib/operations-dashboard";
-
-interface InMemoryGuestLinkState {
-  guestUrl: string;
-  expiresAt: string;
-  isReplacement: boolean;
-  copied: boolean;
-  clipboardError: string | null;
-}
 
 export interface SourcingCoordinationPanelProps {
   incidentId: string;
+  incidentReference?: string;
   incidentStatus: string;
   componentName: string;
+  partNumber?: string | null;
+  quantity?: number;
   urgency: IncidentUrgency;
   generatedAtIso: string;
   sourcing: IncidentSourcingState;
@@ -59,421 +54,13 @@ export interface SourcingCoordinationPanelProps {
   ) => void;
 }
 
-function getEnquiryStatusPresentation(
-  status: WorkspaceEnquiryItem["status"],
-): {
-  label: string;
-  variant: "neutral" | "info" | "confirmed" | "warning" | "critical";
-} {
-  switch (status) {
-    case "prepared":
-      return { label: "Link prepared", variant: "warning" };
-    case "awaiting_response":
-      return { label: "Awaiting supplier response", variant: "info" };
-    case "responded":
-      return { label: "Responded", variant: "confirmed" };
-    case "expired":
-      return { label: "Expired", variant: "neutral" };
-    case "cancelled":
-      return { label: "Cancelled", variant: "neutral" };
-  }
-}
-
-function CandidateRow({
-  candidate,
-  muted = false,
-}: {
-  candidate: WorkspaceCascadeCandidateItem;
-  muted?: boolean;
-}) {
-  return (
-    <li
-      className={
-        muted
-          ? "rounded-lg border border-border/80 bg-canvas/70 px-3.5 py-3"
-          : "rounded-lg border border-border bg-surface px-3.5 py-3"
-      }
-    >
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-semibold text-text-secondary">
-              #{candidate.rank}
-            </span>
-            <span className="text-sm font-medium text-text-primary">
-              {candidate.supplierName}
-            </span>
-            {!candidate.isActiveSupplier ? (
-              <StatusBadge variant="critical">Inactive</StatusBadge>
-            ) : null}
-          </div>
-          <p className="text-xs text-text-secondary">
-            {formatBusinessTypeLabel(candidate.businessType)} ·{" "}
-            {candidate.industrialArea}, {candidate.city}
-          </p>
-          <ul className="mt-1.5 flex flex-wrap gap-1.5">
-            {candidate.routingReasons.factors.map((factor) => (
-              <li
-                key={`${candidate.id}-${factor.code}`}
-                className="rounded border border-border/80 bg-canvas px-2 py-0.5 text-[11px] text-text-secondary"
-              >
-                {factor.detail}{" "}
-                <span className="font-mono text-text-primary">
-                  (+{factor.weight})
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="shrink-0 sm:text-right">
-          <span className="inline-flex items-baseline gap-1 rounded border border-border bg-canvas px-2 py-1 font-mono text-xs font-semibold text-text-primary tabular-nums">
-            <span>{candidate.score}</span>
-            <span className="text-[10px] font-normal text-text-secondary">
-              / 100 priority
-            </span>
-          </span>
-        </div>
-      </div>
-    </li>
-  );
-}
-
-function EnquiryRow({
-  enquiry,
-  effectiveNow,
-  canDiscoverDispatch,
-  inMemoryLink,
-  isIssuing,
-  isSharing,
-  onGenerateLink,
-  onCopyLink,
-  onMarkShared,
-}: {
-  enquiry: WorkspaceEnquiryItem;
-  effectiveNow: Date;
-  canDiscoverDispatch: boolean;
-  inMemoryLink: InMemoryGuestLinkState | undefined;
-  isIssuing: boolean;
-  isSharing: boolean;
-  onGenerateLink: (enquiryId: string) => void;
-  onCopyLink: (enquiryId: string, guestUrl: string) => void;
-  onMarkShared: (enquiryId: string) => void;
-}) {
-  const effectiveStatus = resolveEffectiveEnquiryStatus({
-    status: enquiry.status,
-    expiresAt: enquiry.expiresAt,
-    now: effectiveNow,
-  });
-  const badge = getEnquiryStatusPresentation(effectiveStatus);
-  const isExpiredEnquiry = effectiveStatus === "expired";
-  const hasIssuedCredential =
-    enquiry.activeTokenCount > 0 || Boolean(inMemoryLink);
-  const canShareNow =
-    effectiveStatus === "prepared" &&
-    canDiscoverDispatch &&
-    (enquiry.canMarkShared || Boolean(inMemoryLink));
-
-  return (
-    <li className="space-y-3 rounded-lg border border-border bg-surface p-3.5">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-text-primary">
-              {enquiry.supplierName}
-            </span>
-            <StatusBadge variant={badge.variant}>{badge.label}</StatusBadge>
-          </div>
-          <p className="text-xs text-text-secondary">
-            {formatBusinessTypeLabel(enquiry.businessType)} ·{" "}
-            {enquiry.industrialArea}, {enquiry.city}
-          </p>
-        </div>
-
-        <div className="text-xs text-text-secondary sm:text-right">
-          <p>
-            Enquiry expires{" "}
-            <LocalDateTime
-              iso={enquiry.expiresAt.toISOString()}
-              className="font-mono text-text-primary"
-            />
-          </p>
-          {enquiry.sharedAt ? (
-            <p className="mt-0.5 text-[11px]">
-              Marked as shared{" "}
-              <LocalDateTime
-                iso={enquiry.sharedAt.toISOString()}
-                className="font-mono text-text-primary"
-              />
-            </p>
-          ) : null}
-          {enquiry.openedAt ? (
-            <p className="mt-0.5 text-[11px]">
-              Link opened{" "}
-              <LocalDateTime
-                iso={enquiry.openedAt.toISOString()}
-                className="font-mono text-text-primary"
-              />
-            </p>
-          ) : null}
-          {enquiry.respondedAt ? (
-            <p className="mt-0.5 text-[11px]">
-              Responded{" "}
-              <LocalDateTime
-                iso={enquiry.respondedAt.toISOString()}
-                className="font-mono text-text-primary"
-              />
-            </p>
-          ) : null}
-        </div>
-      </div>
-
-      {enquiry.status === "responded" ? (
-        <div className="space-y-2.5 rounded-md border border-border bg-canvas px-3 py-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {enquiry.responseKind === "unavailable" ? (
-                <StatusBadge variant="neutral">
-                  Component unavailable
-                </StatusBadge>
-              ) : enquiry.responseKind === "alternative" ? (
-                <StatusBadge variant="warning">Alternative claimed</StatusBadge>
-              ) : (
-                <StatusBadge variant="info">
-                  Exact component claimed
-                </StatusBadge>
-              )}
-
-              {enquiry.submittedOffer ? (
-                <StatusBadge
-                  variant={
-                    formatOfferReviewStatusPresentation(
-                      enquiry.submittedOffer.reviewStatus,
-                    ).variant
-                  }
-                >
-                  {
-                    formatOfferReviewStatusPresentation(
-                      enquiry.submittedOffer.reviewStatus,
-                    ).label
-                  }
-                </StatusBadge>
-              ) : null}
-            </div>
-
-            <span className="text-[11px] text-text-secondary">
-              Guest credential consumed
-            </span>
-          </div>
-
-          {enquiry.submittedOffer ? (
-            <div className="space-y-2 rounded border border-border/80 bg-surface p-2.5">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                  <p className="text-[11px] text-text-secondary">
-                    Supplied part
-                  </p>
-                  <p className="font-mono text-xs font-medium text-text-primary">
-                    {enquiry.submittedOffer.actualManufacturer} ·{" "}
-                    {enquiry.submittedOffer.actualPartNumber}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-text-secondary">
-                    Quantity &amp; condition
-                  </p>
-                  <p className="font-mono text-xs text-text-primary">
-                    {enquiry.submittedOffer.quantityConfirmed} units ·{" "}
-                    {formatOfferConditionLabel(
-                      enquiry.submittedOffer.condition,
-                    )}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-text-secondary">
-                    Unit price &amp; transport
-                  </p>
-                  <p className="font-mono text-xs text-text-primary">
-                    {formatCurrencyPaiseAsInr(
-                      enquiry.submittedOffer.unitPricePaise,
-                    )}{" "}
-                    / unit +{" "}
-                    {formatCurrencyPaiseAsInr(
-                      enquiry.submittedOffer.transportCostPaise,
-                    )}{" "}
-                    transport
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-text-secondary">
-                    Estimated arrival
-                  </p>
-                  <p className="font-mono text-xs text-text-primary">
-                    {enquiry.submittedOffer.etaMinutes} min
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-text-secondary">
-                    Stock checked at
-                  </p>
-                  <p className="font-mono text-xs text-text-primary">
-                    <LocalDateTime
-                      iso={enquiry.submittedOffer.confirmedAt.toISOString()}
-                    />
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-text-secondary">
-                    Offer valid until
-                  </p>
-                  <p className="font-mono text-xs text-text-primary">
-                    <LocalDateTime
-                      iso={enquiry.submittedOffer.validUntil.toISOString()}
-                    />
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-text-secondary">
-                {enquiry.submittedOffer.physicalStockConfirmed
-                  ? "Supplier confirmed freshly checked physical stock at submission. Human compatibility review and comparison occur prior to reservation."
-                  : "Supplier confirmation recorded."}
-              </p>
-            </div>
-          ) : null}
-
-          {enquiry.responseNotes ? (
-            <p className="text-xs leading-relaxed text-text-secondary">
-              <span className="font-medium text-text-primary">
-                Supplier notes:
-              </span>{" "}
-              {enquiry.responseNotes}
-            </p>
-          ) : null}
-        </div>
-      ) : isExpiredEnquiry ? (
-        <p className="rounded-md border border-border bg-canvas px-3 py-2 text-[11px] text-text-secondary">
-          Enquiry validity window has expired — supplier guest links for this
-          enquiry can no longer accept responses.
-        </p>
-      ) : inMemoryLink ? (
-        <div className="space-y-2 rounded-md border border-status-info-fg/25 bg-canvas p-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-secondary">
-            <span className="font-medium text-text-primary">
-              {inMemoryLink.isReplacement
-                ? "Replacement link generated (previous link revoked)"
-                : "Active link held in session memory (marking shared preserves this link)"}
-            </span>
-            <span>
-              Link expires{" "}
-              <LocalDateTime
-                iso={inMemoryLink.expiresAt}
-                className="font-mono text-text-primary"
-              />
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <input
-              type="text"
-              readOnly
-              aria-label={`Guest enquiry link for ${enquiry.supplierName}`}
-              value={inMemoryLink.guestUrl}
-              className="min-w-0 flex-1 rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-text-primary focus:outline-2 focus:outline-signal-teal"
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => onCopyLink(enquiry.id, inMemoryLink.guestUrl)}
-            >
-              {inMemoryLink.copied ? (
-                <>
-                  <Check
-                    className="h-3.5 w-3.5 text-status-confirmed-fg"
-                    aria-hidden="true"
-                  />
-                  Link copied
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  Copy link
-                </>
-              )}
-            </Button>
-          </div>
-
-          {inMemoryLink.clipboardError ? (
-            <p className="text-[11px] text-status-warning-fg">
-              {inMemoryLink.clipboardError}
-            </p>
-          ) : null}
-        </div>
-      ) : enquiry.activeTokenCount > 0 ? (
-        <p className="rounded-md border border-border bg-canvas px-3 py-2 text-[11px] text-text-secondary">
-          An active link was previously issued, and Sparvia stores only its
-          cryptographic hash. Generate a replacement link if you need a fresh
-          copy (previous link will stop working).
-        </p>
-      ) : (
-        <p className="text-[11px] text-text-secondary">
-          Guest credentials are issued on demand when you are ready to share
-          with this supplier.
-        </p>
-      )}
-
-      {canDiscoverDispatch &&
-      enquiry.canIssueOrReplaceLink &&
-      !isExpiredEnquiry ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => onGenerateLink(enquiry.id)}
-              disabled={isIssuing || isSharing}
-            >
-              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-              {isIssuing
-                ? "Generating..."
-                : hasIssuedCredential
-                  ? "Generate replacement link"
-                  : "Generate supplier link"}
-            </Button>
-
-            {effectiveStatus === "prepared" ? (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => onMarkShared(enquiry.id)}
-                disabled={!canShareNow || isSharing || isIssuing}
-                title={
-                  !hasIssuedCredential
-                    ? "Generate a supplier link first before marking this enquiry as shared."
-                    : undefined
-                }
-              >
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                {isSharing ? "Saving..." : "Mark as shared"}
-              </Button>
-            ) : null}
-          </div>
-
-          {effectiveStatus === "prepared" ? (
-            <span className="text-[11px] text-text-secondary">
-              Copying a link never marks it shared or confirms delivery.
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
 export function SourcingCoordinationPanel({
   incidentId,
+  incidentReference = "EMERGENCY REQUEST",
   incidentStatus,
   componentName,
+  partNumber = null,
+  quantity = 1,
   urgency,
   generatedAtIso,
   sourcing,
@@ -498,6 +85,14 @@ export function SourcingCoordinationPanel({
   const [emptyDiscoveryEvaluated, setEmptyDiscoveryEvaluated] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [userSelectedSupplierId, setUserSelectedSupplierId] = useState<
+    string | null
+  >(null);
+
+  // Kept strictly in short-lived React memory (never persisted to storage or URLs).
+  const [issuedLinksByEnquiryId, setIssuedLinksByEnquiryId] = useState<
+    Record<string, InMemoryGuestLinkState>
+  >({});
 
   const hasPendingExpiringEnquiries =
     sourcing.wave1Enquiries.some(
@@ -523,17 +118,88 @@ export function SourcingCoordinationPanel({
       ? new Date(clientNowMs)
       : new Date(generatedAtIso);
 
-  // Kept strictly in short-lived React memory (never persisted to storage or URLs).
-  const [issuedLinksByEnquiryId, setIssuedLinksByEnquiryId] = useState<
-    Record<string, InMemoryGuestLinkState>
-  >({});
+  const transitionSignature = JSON.stringify(
+    snapshotCascadeTransitions(sourcing),
+  );
+  const prevSnapshotRef = useRef<CascadeTransitionSnapshot | null>(null);
+  const [activeAnimations, setActiveAnimations] = useState<
+    LivingCascadeTransitionEvent[]
+  >([]);
 
-  const wave1Candidates = sourcing.candidates.filter(
-    (c) => c.assignedWave === 1,
-  );
-  const wave2Candidates = sourcing.candidates.filter(
-    (c) => c.assignedWave === 2,
-  );
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const nextSnapshot = JSON.parse(
+      transitionSignature,
+    ) as CascadeTransitionSnapshot;
+    const prevSnapshot = prevSnapshotRef.current;
+    prevSnapshotRef.current = nextSnapshot;
+
+    // Never replay historical events on initial page mount or unchanged polls
+    if (!prevSnapshot) return;
+
+    const events = diffCascadeTransitions(prevSnapshot, nextSnapshot);
+    if (events.length === 0) return;
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) return;
+
+    const eventKeys = new Set(events.map((e) => e.key));
+    const startTimer = window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      setActiveAnimations((prev) => [
+        ...prev.filter((item) => !eventKeys.has(item.key)),
+        ...events,
+      ]);
+      window.setTimeout(() => {
+        if (!mountedRef.current) return;
+        setActiveAnimations((prev) =>
+          prev.filter((item) => !eventKeys.has(item.key)),
+        );
+      }, 1150);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(startTimer);
+    };
+  }, [transitionSignature]);
+
+  const inMemoryLinkEnquiryIds = new Set(Object.keys(issuedLinksByEnquiryId));
+  const networkModel = buildLivingCascadeModel({
+    sourcing,
+    now: effectiveNow,
+    inMemoryLinkEnquiryIds,
+  });
+
+  const defaultSelectedSupplierId =
+    networkModel.allNodes.find((n) => n.visualState === "supplier_engaged")
+      ?.supplierBusinessId ??
+    networkModel.allNodes.find(
+      (n) =>
+        n.visualState === "responded_exact" ||
+        n.visualState === "responded_alternative",
+    )?.supplierBusinessId ??
+    networkModel.wave1Nodes[0]?.supplierBusinessId ??
+    networkModel.allNodes[0]?.supplierBusinessId ??
+    null;
+
+  const selectedSupplierNode =
+    networkModel.allNodes.find(
+      (n) => n.supplierBusinessId === userSelectedSupplierId,
+    ) ??
+    networkModel.allNodes.find(
+      (n) => n.supplierBusinessId === defaultSelectedSupplierId,
+    ) ??
+    null;
 
   async function handleDiscover() {
     if (discoverPending || dispatchPending) return;
@@ -789,11 +455,7 @@ export function SourcingCoordinationPanel({
         router.refresh();
       }
 
-      if (payload.evaluation.escalatedToWave2) {
-        setStatusMessage(payload.evaluation.message);
-      } else {
-        setStatusMessage(payload.evaluation.message);
-      }
+      setStatusMessage(payload.evaluation.message);
     } catch {
       setErrorMessage(
         "Network error while expanding search to Wave 2. Please retry.",
@@ -808,6 +470,7 @@ export function SourcingCoordinationPanel({
 
   return (
     <div className="space-y-4">
+      {/* Inline Operational Feedback */}
       {errorMessage ? (
         <div
           role="alert"
@@ -831,377 +494,235 @@ export function SourcingCoordinationPanel({
         </div>
       ) : null}
 
-      {/* STATE 1: Before Discovery (open incident, no persisted candidates, no Wave 1) */}
-      {incidentStatus === "open" &&
-      sourcing.wave1 === null &&
-      sourcing.candidates.length === 0 ? (
-        <div className="space-y-4">
-          {emptyDiscoveryEvaluated ? (
-            <div className="space-y-3 rounded-lg border border-status-warning-fg/30 bg-status-warning-bg px-4 py-3.5">
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-status-warning-fg"
-                  aria-hidden="true"
-                />
-                <div className="space-y-1 text-xs">
-                  <p className="font-medium text-text-primary">
-                    No eligible workspace suppliers matched this component
-                  </p>
-                  <p className="leading-relaxed text-text-secondary">
-                    Active workspace businesses had no matching component
-                    capability or qualifying historical fulfilment for{" "}
-                    <span className="font-medium text-text-primary">
-                      {componentName}
-                    </span>
-                    . No sourcing wave was created and the request remains open.
-                  </p>
-                </div>
+      {/* STATE BANNERS (Paused / Blocked / Exhausted / Stale) */}
+      {sourcing.wave1 !== null &&
+      sourcing.progressionState === "paused_approved_offer" ? (
+        <div className="flex items-start gap-2.5 rounded-lg border border-status-confirmed-fg/25 bg-status-confirmed-bg px-3.5 py-2.5 text-xs text-status-confirmed-fg">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-medium">
+              Automatic cascade paused — suitable approved offer on file
+            </p>
+            <p className="text-text-secondary">
+              Existing enquiries remain valid until their expiry timestamps.
+            </p>
+          </div>
+        </div>
+      ) : sourcing.wave1 !== null &&
+        sourcing.progressionState === "blocked_reservation" ? (
+        <div className="flex items-start gap-2.5 rounded-lg border border-status-info-fg/25 bg-status-info-bg px-3.5 py-2.5 text-xs text-status-info-fg">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-medium">
+              Search expansion paused during active reservation workflow
+            </p>
+            <p className="text-text-secondary">
+              If the reservation hold declines, expires, or cancels, the
+              cascade may re-evaluate remaining coverage.
+            </p>
+          </div>
+        </div>
+      ) : sourcing.wave1 !== null && sourcing.progressionState === "exhausted" ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-status-warning-fg/30 bg-status-warning-bg px-3.5 py-2.5 text-xs text-status-warning-fg"
+        >
+          <AlertTriangle
+            className="mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden="true"
+          />
+          <div className="space-y-0.5">
+            <p className="font-medium text-text-primary">
+              Sourcing network search exhausted without a fresh offer
+            </p>
+            <p className="text-text-secondary">
+              All eligible suppliers were contacted or the overall sourcing
+              window expired without an available offer. This request remains
+              unresolved until you cancel or resolve it externally.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 2. COMPACT WAVE CONTROL BAR & DISPATCH CONTROLS */}
+      {incidentStatus === "open" && sourcing.wave1 === null ? (
+        <div>
+          {sourcing.candidates.length === 0 ? (
+            <div className="flex flex-col gap-3 rounded-lg border border-border bg-canvas/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium text-text-primary">
+                  {emptyDiscoveryEvaluated
+                    ? "No matching workspace suppliers"
+                    : "Discover eligible suppliers"}
+                </p>
+                <p className="text-xs text-text-secondary">
+                  {emptyDiscoveryEvaluated
+                    ? `No active suppliers hold matching capabilities or history for ${componentName}.`
+                    : "Evaluate workspace capabilities and historical records into Wave 01 and Wave 02."}
+                </p>
               </div>
               {sourcing.canDiscoverDispatch ? (
-                <div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleDiscover}
-                    disabled={discoverPending}
-                  >
+                <Button
+                  variant={emptyDiscoveryEvaluated ? "secondary" : "primary"}
+                  size="sm"
+                  onClick={handleDiscover}
+                  disabled={discoverPending}
+                  className="shrink-0"
+                >
+                  {emptyDiscoveryEvaluated ? (
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${discoverPending ? "animate-spin" : ""}`}
                       aria-hidden="true"
                     />
-                    {discoverPending
-                      ? "Evaluating network..."
-                      : "Re-evaluate suppliers"}
-                  </Button>
-                </div>
-              ) : null}
+                  ) : (
+                    <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {discoverPending
+                    ? "Evaluating..."
+                    : emptyDiscoveryEvaluated
+                      ? "Re-evaluate"
+                      : "Discover suppliers"}
+                </Button>
+              ) : (
+                <span className="text-xs text-text-secondary">
+                  Operator permission required
+                </span>
+              )}
             </div>
           ) : (
-            <>
-              <div className="flex flex-col gap-3 rounded-lg border border-border bg-canvas px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <Radar
-                    className="mt-0.5 h-5 w-5 shrink-0 text-signal-teal"
-                    aria-hidden="true"
-                  />
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-text-primary">
-                      Supplier discovery has not run yet
-                    </p>
-                    <p className="text-xs leading-relaxed text-text-secondary">
-                      Identify active workspace businesses for{" "}
-                      <span className="font-medium text-text-primary">
-                        {componentName}
-                      </span>{" "}
-                      using component capabilities, location proximity, and
-                      historical records. Routing priority never confirms live
-                      stock.
-                    </p>
-                  </div>
+            <div className="space-y-2.5 rounded-lg border border-border bg-canvas/60 px-4 py-3">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-text-secondary">
+                  <span className="font-medium text-text-primary">
+                    {sourcing.candidates.length} suppliers ranked
+                  </span>
+                  <span>·</span>
+                  <span>Wave 01 ({networkModel.wave1Nodes.length})</span>
+                  <span>·</span>
+                  <span>Wave 02 ({networkModel.wave2Nodes.length})</span>
+                  <span>·</span>
+                  <span className="font-mono text-text-primary">
+                    {standardWindowLabel} window
+                  </span>
                 </div>
 
                 {sourcing.canDiscoverDispatch ? (
-                  <Button
-                    variant="primary"
-                    size="md"
-                    onClick={handleDiscover}
-                    disabled={discoverPending}
-                    className="shrink-0"
-                  >
-                    <Radar className="h-4 w-4" aria-hidden="true" />
-                    {discoverPending
-                      ? "Evaluating..."
-                      : "Discover suppliers"}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleDiscover}
+                      disabled={discoverPending || dispatchPending}
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${discoverPending ? "animate-spin" : ""}`}
+                        aria-hidden="true"
+                      />
+                      {discoverPending ? "Refreshing..." : "Refresh"}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={handleInitiateWave1}
+                      disabled={
+                        !sourcing.actions.canInitiateWave1 ||
+                        dispatchPending ||
+                        discoverPending
+                      }
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      {dispatchPending ? "Initiating..." : "Initiate Wave 1"}
+                    </Button>
+                  </div>
                 ) : null}
               </div>
 
-              {!sourcing.canDiscoverDispatch ? (
-                <p className="text-xs text-text-secondary">
-                  Only requester operators with{" "}
-                  <code className="font-mono text-text-primary">
-                    enquiries:discover_dispatch
-                  </code>{" "}
-                  permission can run supplier discovery.
-                </p>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : null}
-
-      {/* STATE 2: Post-Discovery Preview, Pre-Wave-1 Initiation */}
-      {incidentStatus === "open" &&
-      sourcing.wave1 === null &&
-      sourcing.candidates.length > 0 ? (
-        <div className="space-y-4">
-          <div className="flex flex-col gap-3 rounded-lg border border-border bg-canvas px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-medium text-text-primary">
-                  {sourcing.candidates.length} eligible supplier(s) ranked
-                </p>
-                <StatusBadge variant="info">
-                  Wave 1: {wave1Candidates.length}
-                </StatusBadge>
-                <StatusBadge variant="neutral">
-                  Wave 2: {wave2Candidates.length}
-                </StatusBadge>
-              </div>
-              <p className="text-xs leading-relaxed text-text-secondary">
-                Scores represent deterministic routing priority only — not
-                confirmed stock availability. Standard Wave 1 window:{" "}
-                <span className="font-mono text-text-primary">
-                  {standardWindowLabel}
-                </span>{" "}
-                (60m enquiry validity).
-              </p>
-            </div>
-
-            {sourcing.canDiscoverDispatch ? (
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleDiscover}
-                  disabled={discoverPending || dispatchPending}
+              {sourcing.staleWave1Candidates ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded border border-status-warning-fg/30 bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg"
                 >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${discoverPending ? "animate-spin" : ""}`}
+                  <AlertTriangle
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
                     aria-hidden="true"
                   />
-                  {discoverPending ? "Refreshing..." : "Refresh discovery"}
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={handleInitiateWave1}
-                  disabled={
-                    !sourcing.actions.canInitiateWave1 ||
-                    dispatchPending ||
-                    discoverPending
+                  <span>
+                    A ranked Wave 1 supplier became inactive. Refresh discovery
+                    before initiating Wave 1.
+                  </span>
+                </div>
+              ) : null}
+
+              {sourcing.canUseAcceleratedDemoTiming ? (
+                <label className="inline-flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 rounded border-border accent-signal-teal"
+                    checked={acceleratedDemo}
+                    onChange={(e) => setAcceleratedDemo(e.target.checked)}
+                    disabled={dispatchPending}
+                  />
+                  <span>
+                    Accelerated demo timing (
+                    <span className="font-mono text-text-primary">20s</span>{" "}
+                    Wave 1 /{" "}
+                    <span className="font-mono text-text-primary">3m</span>{" "}
+                    total)
+                  </span>
+                </label>
+              ) : null}
+            </div>
+          )}
+        </div>
+      ) : sourcing.wave1 !== null ? (
+        <div className="space-y-2 rounded-lg border border-border bg-canvas/60 px-3.5 py-2.5">
+          {/* Compact Wave Control Bar */}
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+              {/* Wave 01 Status */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-medium text-text-primary">
+                  Wave 01
+                </span>
+                <StatusBadge
+                  variant={
+                    sourcing.wave1.status === "active"
+                      ? "info"
+                      : sourcing.wave1.status === "complete"
+                        ? "confirmed"
+                        : "neutral"
                   }
                 >
-                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                  {dispatchPending ? "Initiating..." : "Initiate Wave 1"}
-                </Button>
-              </div>
-            ) : null}
-          </div>
-
-          {sourcing.staleWave1Candidates ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-status-warning-fg/30 bg-status-warning-bg px-3.5 py-2.5 text-xs text-status-warning-fg"
-            >
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <span>
-                One or more Wave 1 suppliers became inactive after discovery.
-                Refresh discovery before initiating Wave 1.
-              </span>
-            </div>
-          ) : null}
-
-          {sourcing.canUseAcceleratedDemoTiming ? (
-            <label className="flex items-start gap-2.5 rounded-lg border border-border bg-canvas/60 px-3.5 py-2.5 text-xs text-text-secondary cursor-pointer">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 rounded border-border accent-signal-teal"
-                checked={acceleratedDemo}
-                onChange={(e) => setAcceleratedDemo(e.target.checked)}
-                disabled={dispatchPending}
-              />
-              <span>
-                <span className="font-medium text-text-primary">
-                  Use accelerated demonstration timing
-                </span>{" "}
-                (authorised demo workspace only: Wave 1 ={" "}
-                <span className="font-mono text-text-primary">20s</span>,
-                overall enquiry ={" "}
-                <span className="font-mono text-text-primary">3m</span>).
-              </span>
-            </label>
-          ) : null}
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                Wave 1 Priority Group (Dispatched First)
-              </h3>
-              <span className="text-[11px] text-text-secondary">
-                Up to 2 suppliers
-              </span>
-            </div>
-            <ul className="space-y-2">
-              {wave1Candidates.map((candidate) => (
-                <CandidateRow key={candidate.id} candidate={candidate} />
-              ))}
-            </ul>
-          </div>
-
-          {wave2Candidates.length > 0 ? (
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between">
-                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                  Wave 2 Expanded Group (Queued Behind Wave 1)
-                </h3>
-                <StatusBadge variant="neutral">Not initiated</StatusBadge>
-              </div>
-              <ul className="space-y-2">
-                {wave2Candidates.map((candidate) => (
-                  <CandidateRow
-                    key={candidate.id}
-                    candidate={candidate}
-                    muted
-                  />
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* STATE 3: Post-Wave-1 Initiation */}
-      {sourcing.wave1 !== null ? (
-        <div className="space-y-4">
-          {sourcing.progressionState === "paused_approved_offer" ? (
-            <div className="flex items-start gap-2.5 rounded-lg border border-status-confirmed-fg/25 bg-status-confirmed-bg px-3.5 py-2.5 text-xs text-status-confirmed-fg">
-              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <div>
-                <p className="font-medium">
-                  Automatic cascade paused — suitable approved offer on file
-                </p>
-                <p className="text-text-secondary">
-                  Existing enquiries remain valid until their expiry timestamps.
-                </p>
-              </div>
-            </div>
-          ) : sourcing.progressionState === "blocked_reservation" ? (
-            <div className="flex items-start gap-2.5 rounded-lg border border-status-info-fg/25 bg-status-info-bg px-3.5 py-2.5 text-xs text-status-info-fg">
-              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <div>
-                <p className="font-medium">
-                  Search expansion paused during active reservation workflow
-                </p>
-                <p className="text-text-secondary">
-                  If the reservation hold declines, expires, or cancels, the
-                  cascade may re-evaluate remaining coverage.
-                </p>
-              </div>
-            </div>
-          ) : sourcing.progressionState === "exhausted" ? (
-            <div
-              role="status"
-              className="flex items-start gap-2.5 rounded-lg border border-status-warning-fg/30 bg-status-warning-bg px-3.5 py-2.5 text-xs text-status-warning-fg"
-            >
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <div className="space-y-0.5">
-                <p className="font-medium text-text-primary">
-                  Sourcing network search exhausted without a fresh offer
-                </p>
-                <p className="text-text-secondary">
-                  All eligible suppliers were contacted or the overall sourcing
-                  window expired without an available offer. This request remains
-                  unresolved until you cancel or resolve it externally.
-                </p>
-              </div>
-            </div>
-          ) : null}
-
-          <div className="flex flex-col gap-3 rounded-lg border border-border bg-canvas px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge variant="info">
-                  Wave 1 · {sourcing.wave1.status}
+                  {sourcing.wave1.status === "active"
+                    ? "Active"
+                    : sourcing.wave1.status === "complete"
+                      ? "Complete"
+                      : sourcing.wave1.status === "expired"
+                        ? "Expired"
+                        : "Cancelled"}
                 </StatusBadge>
-                <span className="font-mono text-xs text-text-secondary">
-                  {sourcing.wave1.timingMode === "accelerated_demo"
-                    ? "Accelerated demo window (20s)"
-                    : `Standard window (${standardWindowLabel})`}
-                </span>
-              </div>
-              <p className="text-xs text-text-secondary">
-                Response deadline:{" "}
-                <LocalDateTime
-                  iso={sourcing.wave1.responseDeadline.toISOString()}
-                  className="font-mono text-text-primary"
-                />{" "}
-                · {sourcing.wave1Enquiries.length} prepared enquiry(ies)
-                {sourcing.overallSourcingEndsAt ? (
-                  <>
-                    {" "}
-                    · Overall enquiry window until{" "}
-                    <LocalDateTime
-                      iso={sourcing.overallSourcingEndsAt.toISOString()}
-                      className="font-mono text-text-primary"
-                    />
-                  </>
+                {sourcing.wave1.status === "active" ? (
+                  <WaveCountdown
+                    responseDeadlineIso={sourcing.wave1.responseDeadline.toISOString()}
+                    initialServerNowIso={generatedAtIso}
+                    waveStatus={sourcing.wave1.status}
+                    waveNumber={1}
+                    compact
+                  />
                 ) : null}
-              </p>
-            </div>
+              </div>
 
-            <div className="shrink-0">
-              <WaveCountdown
-                responseDeadlineIso={sourcing.wave1.responseDeadline.toISOString()}
-                initialServerNowIso={generatedAtIso}
-                waveStatus={sourcing.wave1.status}
-                waveNumber={1}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-canvas/50 px-3.5 py-2.5 text-[11px] text-text-secondary">
-            <div className="flex items-start gap-2">
-              <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <p>
-                Individual enquiry links remain valid until their own expiry
-                time even after the Wave 1 escalation window elapses. Scoped
-                supplier links open at{" "}
-                <code className="font-mono">/guest/[token]</code> without
-                requiring a supplier account.
-              </p>
-            </div>
-            {sourcing.shouldPoll && sourcing.canDiscoverDispatch ? (
-              <span className="font-mono text-[10px] text-signal-teal">
-                Live sync every 5s while visible
+              <span className="hidden text-border sm:inline" aria-hidden="true">
+                |
               </span>
-            ) : null}
-          </div>
 
-          <div className="space-y-2.5">
-            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-              Wave 1 Supplier Enquiries &amp; Manual Sharing
-            </h3>
-
-            <ul className="space-y-3">
-              {sourcing.wave1Enquiries.map((enquiry) => (
-                <EnquiryRow
-                  key={enquiry.id}
-                  enquiry={enquiry}
-                  effectiveNow={effectiveNow}
-                  canDiscoverDispatch={sourcing.canDiscoverDispatch}
-                  inMemoryLink={issuedLinksByEnquiryId[enquiry.id]}
-                  isIssuing={linkPendingId === enquiry.id}
-                  isSharing={sharePendingId === enquiry.id}
-                  onGenerateLink={handleGenerateLink}
-                  onCopyLink={handleCopyLink}
-                  onMarkShared={handleMarkShared}
-                />
-              ))}
-            </ul>
-          </div>
-
-          {sourcing.wave2 ? (
-            <div className="space-y-3 border-t border-border pt-4">
-              <div className="flex flex-col gap-3 rounded-lg border border-border bg-canvas px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
+              {/* Wave 02 Status */}
+              <div className="flex flex-wrap items-center gap-2 text-text-secondary">
+                <span className="font-mono font-medium text-text-primary">
+                  Wave 02
+                </span>
+                {sourcing.wave2 ? (
+                  <>
                     <StatusBadge
                       variant={
                         sourcing.wave2.status === "active"
@@ -1211,112 +732,147 @@ export function SourcingCoordinationPanel({
                             : "neutral"
                       }
                     >
-                      Wave 2 · {sourcing.wave2.status}
+                      {sourcing.wave2.status === "active"
+                        ? "Active"
+                        : sourcing.wave2.status === "complete"
+                          ? "Complete"
+                          : sourcing.wave2.status === "expired"
+                            ? "Expired"
+                            : "Cancelled"}
                     </StatusBadge>
-                    {sourcing.wave2.escalationReason ? (
-                      <span className="text-xs text-text-secondary">
-                        {formatEscalationReasonLabel(
-                          sourcing.wave2.escalationReason,
-                        )}
-                      </span>
+                    {sourcing.wave2.status === "active" ? (
+                      <WaveCountdown
+                        responseDeadlineIso={sourcing.wave2.responseDeadline.toISOString()}
+                        initialServerNowIso={generatedAtIso}
+                        waveStatus={sourcing.wave2.status}
+                        waveNumber={2}
+                        compact
+                      />
                     ) : null}
-                  </div>
-                  <p className="text-xs text-text-secondary">
-                    Started{" "}
-                    <LocalDateTime
-                      iso={sourcing.wave2.startedAt.toISOString()}
-                      className="font-mono text-text-primary"
-                    />{" "}
-                    · Overall enquiry deadline:{" "}
-                    <LocalDateTime
-                      iso={sourcing.wave2.responseDeadline.toISOString()}
-                      className="font-mono text-text-primary"
-                    />{" "}
-                    · {sourcing.wave2Enquiries.length} supplier enquiry(ies)
-                  </p>
-                </div>
+                  </>
+                ) : (
+                  <span>
+                    {sourcing.eligibleWave2CandidatesCount > 0
+                      ? `${sourcing.eligibleWave2CandidatesCount} queued`
+                      : "None remaining"}
+                  </span>
+                )}
+              </div>
+            </div>
 
-                <div className="shrink-0">
-                  <WaveCountdown
-                    responseDeadlineIso={sourcing.wave2.responseDeadline.toISOString()}
-                    initialServerNowIso={generatedAtIso}
-                    waveStatus={sourcing.wave2.status}
-                    waveNumber={2}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {sourcing.shouldPoll && sourcing.canDiscoverDispatch ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-signal-teal">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-signal-teal"
+                    aria-hidden="true"
+                  />
+                  Live updates
+                </span>
+              ) : null}
+
+              {!sourcing.wave2 &&
+              sourcing.canDiscoverDispatch &&
+              networkModel.wave2Nodes.length > 0 ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleExpandSearch}
+                  disabled={!sourcing.canExpandSearch || expandPending}
+                  title={sourcing.expandSearchUnavailableReason ?? undefined}
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  {expandPending ? "Expanding..." : "Expand search"}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Progressive Disclosure: Exact Deadlines & Escalation Context */}
+          <details className="group border-t border-border/70 pt-2 text-[11px] text-text-secondary">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal [&::-webkit-details-marker]:hidden">
+              <span>Wave timing details</span>
+              <ChevronDown
+                className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div>
+                <span className="block text-text-secondary">Wave 01 deadline</span>
+                <LocalDateTime
+                  iso={sourcing.wave1.responseDeadline.toISOString()}
+                  className="font-mono text-text-primary"
+                />
+              </div>
+              {sourcing.overallSourcingEndsAt ? (
+                <div>
+                  <span className="block text-text-secondary">
+                    Enquiries expire
+                  </span>
+                  <LocalDateTime
+                    iso={sourcing.overallSourcingEndsAt.toISOString()}
+                    className="font-mono text-text-primary"
                   />
                 </div>
-              </div>
-
-              <div className="space-y-2.5">
-                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                  Wave 2 Supplier Enquiries &amp; Manual Sharing
-                </h3>
-                <ul className="space-y-3">
-                  {sourcing.wave2Enquiries.map((enquiry) => (
-                    <EnquiryRow
-                      key={enquiry.id}
-                      enquiry={enquiry}
-                      effectiveNow={effectiveNow}
-                      canDiscoverDispatch={sourcing.canDiscoverDispatch}
-                      inMemoryLink={issuedLinksByEnquiryId[enquiry.id]}
-                      isIssuing={linkPendingId === enquiry.id}
-                      isSharing={sharePendingId === enquiry.id}
-                      onGenerateLink={handleGenerateLink}
-                      onCopyLink={handleCopyLink}
-                      onMarkShared={handleMarkShared}
-                    />
-                  ))}
-                </ul>
+              ) : null}
+              <div>
+                <span className="block text-text-secondary">Escalation rule</span>
+                <span className="text-text-primary">
+                  {sourcing.wave2?.escalationReason
+                    ? formatEscalationReasonLabel(sourcing.wave2.escalationReason)
+                    : sourcing.canExpandSearch
+                      ? "Auto-expands on unavailability or Wave 01 deadline."
+                      : (sourcing.expandSearchUnavailableReason ??
+                        "Wave 01 links stay active until enquiry expiry.")}
+                </span>
               </div>
             </div>
-          ) : wave2Candidates.length > 0 ? (
-            <div className="space-y-3 border-t border-border pt-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                    Wave 2 Candidate Group ({sourcing.eligibleWave2CandidatesCount}{" "}
-                    remaining eligible)
-                  </h3>
-                  <StatusBadge variant="neutral">Not initiated</StatusBadge>
-                </div>
-
-                {sourcing.canDiscoverDispatch ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleExpandSearch}
-                    disabled={!sourcing.canExpandSearch || expandPending}
-                    title={sourcing.expandSearchUnavailableReason ?? undefined}
-                  >
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                    {expandPending ? "Expanding..." : "Expand search to Wave 2"}
-                  </Button>
-                ) : null}
-              </div>
-
-              <p className="text-xs text-text-secondary">
-                {sourcing.canExpandSearch
-                  ? "Wave 2 expands automatically if all Wave 1 suppliers report unavailable or once the Wave 1 response window elapses without a suitable approved offer, or you may expand manually now."
-                  : (sourcing.expandSearchUnavailableReason ??
-                    "Wave 2 expansion is not currently available.")}
-              </p>
-
-              <ul className="space-y-2">
-                {wave2Candidates.map((candidate) => (
-                  <CandidateRow
-                    key={candidate.id}
-                    candidate={candidate}
-                    muted
-                  />
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <div className="border-t border-border pt-3 text-xs text-text-secondary">
-              No additional eligible suppliers remain in Wave 2 beyond the Wave 1
-              group.
-            </div>
-          )}
+          </details>
         </div>
+      ) : null}
+
+      {/* 3. SIGNATURE LIVING CASCADE NETWORK VISUALISATION */}
+      <LivingCascadeCanvas
+        incidentReference={incidentReference}
+        componentName={componentName}
+        partNumber={partNumber}
+        quantity={quantity}
+        urgency={urgency}
+        model={networkModel}
+        selectedSupplierId={selectedSupplierNode?.supplierBusinessId ?? null}
+        activeAnimations={activeAnimations}
+        onSelectSupplier={(supplierId) => setUserSelectedSupplierId(supplierId)}
+        emptyDiscoveryEvaluated={emptyDiscoveryEvaluated}
+      />
+
+      {/* 4. CONTEXTUAL SELECTED SUPPLIER DETAILS & GUEST ACTIONS */}
+      {selectedSupplierNode ? (
+        <LivingCascadeDetail
+          node={selectedSupplierNode}
+          allNodes={networkModel.allNodes}
+          effectiveNow={effectiveNow}
+          canDiscoverDispatch={sourcing.canDiscoverDispatch}
+          inMemoryLink={
+            selectedSupplierNode.enquiry
+              ? issuedLinksByEnquiryId[selectedSupplierNode.enquiry.id]
+              : undefined
+          }
+          isIssuing={
+            selectedSupplierNode.enquiry !== null &&
+            linkPendingId === selectedSupplierNode.enquiry.id
+          }
+          isSharing={
+            selectedSupplierNode.enquiry !== null &&
+            sharePendingId === selectedSupplierNode.enquiry.id
+          }
+          onSelectSupplier={(supplierId) =>
+            setUserSelectedSupplierId(supplierId)
+          }
+          onGenerateLink={handleGenerateLink}
+          onCopyLink={handleCopyLink}
+          onMarkShared={handleMarkShared}
+        />
       ) : null}
     </div>
   );

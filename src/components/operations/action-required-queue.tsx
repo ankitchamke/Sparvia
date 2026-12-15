@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRight, CheckCircle2 } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Panel, PanelContent, PanelHeader } from "@/components/ui/panel";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -24,21 +24,15 @@ export function ActionRequiredQueue({
         <SectionHeader
           headingId="action-required-heading"
           title="Action Required"
-          description="Incidents needing an operator decision or next coordination step."
+          description="Requests waiting on an operator decision or next coordination step."
           badge={
             items.length > 0 ? (
-              <StatusBadge
-                variant="warning"
-                icon={<AlertCircle className="h-3.5 w-3.5" />}
-              >
-                {items.length} needing attention
+              <StatusBadge variant="warning">
+                {items.length} queued
               </StatusBadge>
             ) : (
-              <StatusBadge
-                variant="neutral"
-                icon={<CheckCircle2 className="h-3.5 w-3.5" />}
-              >
-                None queued
+              <StatusBadge variant="neutral">
+                Clear
               </StatusBadge>
             )
           }
@@ -89,7 +83,7 @@ export function ActionRequiredQueue({
                     <p className="text-xs text-text-secondary">{item.reason}</p>
                   </div>
 
-                  <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border border-status-warning-fg/25 bg-status-warning-bg px-2.5 py-1 text-xs font-medium text-status-warning-fg transition-colors group-hover:border-status-warning-fg/40 sm:self-center">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 self-start text-xs font-medium text-signal-teal transition-colors group-hover:text-teal-hover sm:self-center">
                     <span>{item.nextActionLabel}</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
