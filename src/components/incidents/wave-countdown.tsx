@@ -12,17 +12,21 @@ export interface WaveCountdownProps {
   responseDeadlineIso: string;
   initialServerNowIso: string;
   waveStatus: "active" | "complete" | "expired" | "cancelled";
+  waveNumber?: 1 | 2;
+  elapsedHint?: string;
 }
 
 /**
- * Hydration-safe server-deadline countdown for Wave 1 response windows.
+ * Hydration-safe server-deadline countdown for cascade wave windows.
  * Keeps `aria-live="off"` so 1-second updates do not spam screen readers, and
- * clearly reports elapsed time without implying Wave 2 was automatically started.
+ * reports remaining or elapsed time from persisted server deadlines.
  */
 export function WaveCountdown({
   responseDeadlineIso,
   initialServerNowIso,
   waveStatus,
+  waveNumber = 1,
+  elapsedHint,
 }: WaveCountdownProps) {
   const isClient = useSyncExternalStore(
     subscribeNoop,
@@ -48,8 +52,8 @@ export function WaveCountdown({
 
   if (!isActive) {
     return (
-      <StatusBadge variant="neutral">
-        Wave {waveStatus}
+      <StatusBadge variant={waveStatus === "complete" ? "confirmed" : "neutral"}>
+        Wave {waveNumber} {waveStatus}
       </StatusBadge>
     );
   }
@@ -71,7 +75,10 @@ export function WaveCountdown({
           Response window elapsed (+{countdown.formattedElapsedSinceExpiry})
         </StatusBadge>
         <span className="text-[11px] text-text-secondary">
-          Wave 2 remains uninitiated until cascade escalation runs.
+          {elapsedHint ??
+            (waveNumber === 1
+              ? "Server evaluation checks Wave 2 eligibility automatically."
+              : "Overall sourcing window has elapsed.")}
         </span>
       </div>
     );

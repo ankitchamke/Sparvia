@@ -12,13 +12,23 @@ import {
   guestTokens,
   incidentEvents,
   incidents,
+  offers,
+  reservations,
   workspaces,
 } from "@/db/schema";
 import {
+  type CascadeEscalationReasonCode,
+  type CascadeEvaluationBlockingReason,
+  type CascadeProgressionState,
   type CascadeTimingMode,
   computeWave1Deadlines,
+  computeWave2Deadlines,
+  deriveCascadeSummary,
   DispatchWave1InputSchema,
+  formatBlockingReasonMessage,
+  formatEscalationReasonLabel,
   inferWaveTimingMode,
+  isOfferSuitableFreshApproved,
 } from "@/lib/cascade";
 import {
   AuthHttpError,
@@ -1140,4 +1150,873 @@ export async function acknowledgeEnquirySharedForAuthenticatedUser(
   const clerkUserId = await requireAuthenticatedUserId();
   const ctx = await requireAuthorisedContext(clerkUserId, {}, db);
   return acknowledgeEnquiryShared(ctx, enquiryId, db, options);
+}
+
+export type CascadeEvaluationMode = "auto" | "manual_expand";
+
+export interface EvaluateIncidentCascadeOptions {
+  mode?: CascadeEvaluationMode;
+  now?: Date;
+  beforeCommitHook?: () => Promise<void> | void;
+}
+
+export interface EvaluateIncidentCascadeResult {
+  evaluatedAt: string;
+  incidentId: string;
+  incidentReference: string;
+  incidentStatus: string;
+  incidentVersion: number;
+  progressionState: CascadeProgressionState;
+  escalatedToWave2: boolean;
+  escalationReason: CascadeEscalationReasonCode | null;
+  escalationReasonLabel: string | null;
+  wave2Id: string | null;
+  wave2ResponseDeadline: string | null;
+  wave2EnquiryCount: number;
+  expiredEnquiriesCount: number;
+  expiredWavesCount: number;
+  completedWavesCount: number;
+  blockedReason: CascadeEvaluationBlockingReason | null;
+  message: string;
+  changed: boolean;
+  shouldPoll: boolean;
+}
+
+interface InternalEvaluationScope {
+  workspaceId: string;
+  incidentId: string;
+  requestingBusinessId: string | null;
+  actorType: "operator" | "system";
+  actorId: string;
+  mode: CascadeEvaluationMode;
+}
+
+async function evaluateIncidentCascadeCoreInTx(
+  tx: SparviaTransaction,
+  scope: InternalEvaluationScope,
+  options: EvaluateIncidentCascadeOptions = {},
+): Promise<EvaluateIncidentCascadeResult> {
+  // Canonical lock order 1: incidents row
+  const incidentConditions = [
+    eq(incidents.id, scope.incidentId),
+    eq(incidents.workspaceId, scope.workspaceId),
+  ];
+  if (scope.requestingBusinessId) {
+    incidentConditions.push(
+      eq(incidents.requestingBusinessId, scope.requestingBusinessId),
+    );
+  }
+
+  const [lockedIncident] = await tx
+    .select({
+      id: incidents.id,
+      workspaceId: incidents.workspaceId,
+      requestingBusinessId: incidents.requestingBusinessId,
+      reference: incidents.reference,
+      status: incidents.status,
+      quantity: incidents.quantity,
+      acceptAlternatives: incidents.acceptAlternatives,
+      version: incidents.version,
+    })
+    .from(incidents)
+    .where(and(...incidentConditions))
+    .for("update")
+    .limit(1);
+
+  if (!lockedIncident) {
+    throw new NotFoundError("Incident not found");
+  }
+
+  const [workspaceRow] = await tx
+    .select({
+      id: workspaces.id,
+      archivedAt: workspaces.archivedAt,
+    })
+    .from(workspaces)
+    .where(eq(workspaces.id, lockedIncident.workspaceId))
+    .limit(1);
+
+  const [requestingBiz] = await tx
+    .select({
+      id: businesses.id,
+      active: businesses.active,
+    })
+    .from(businesses)
+    .where(
+      and(
+        eq(businesses.workspaceId, lockedIncident.workspaceId),
+        eq(businesses.id, lockedIncident.requestingBusinessId),
+      ),
+    )
+    .limit(1);
+
+  if (
+    !workspaceRow ||
+    workspaceRow.archivedAt !== null ||
+    !requestingBiz ||
+    !requestingBiz.active
+  ) {
+    throw new ForbiddenError(
+      "Active workspace and requesting business required to evaluate cascade escalation",
+      "INACTIVE_WORKSPACE_OR_BUSINESS",
+    );
+  }
+
+  // Canonical lock order 1b/2: cascade_waves -> enquiries
+  const lockedWaves = await tx
+    .select({
+      id: cascadeWaves.id,
+      waveNumber: cascadeWaves.waveNumber,
+      status: cascadeWaves.status,
+      startedAt: cascadeWaves.startedAt,
+      responseDeadline: cascadeWaves.responseDeadline,
+      completedAt: cascadeWaves.completedAt,
+      escalationReason: cascadeWaves.escalationReason,
+    })
+    .from(cascadeWaves)
+    .where(
+      and(
+        eq(cascadeWaves.workspaceId, lockedIncident.workspaceId),
+        eq(cascadeWaves.incidentId, lockedIncident.id),
+      ),
+    )
+    .orderBy(asc(cascadeWaves.waveNumber))
+    .for("update");
+
+  const lockedEnquiries = await tx
+    .select({
+      id: enquiries.id,
+      waveId: enquiries.waveId,
+      supplierBusinessId: enquiries.supplierBusinessId,
+      status: enquiries.status,
+      preparedAt: enquiries.preparedAt,
+      respondedAt: enquiries.respondedAt,
+      expiresAt: enquiries.expiresAt,
+      responseKind: enquiries.responseKind,
+    })
+    .from(enquiries)
+    .where(
+      and(
+        eq(enquiries.workspaceId, lockedIncident.workspaceId),
+        eq(enquiries.incidentId, lockedIncident.id),
+      ),
+    )
+    .orderBy(asc(enquiries.id))
+    .for("update");
+
+  // Authoritative server time captured strictly after locks are acquired
+  const now = options.now ?? new Date();
+
+  const isTerminalOrPostReservation =
+    lockedIncident.status === "resolved" ||
+    lockedIncident.status === "cancelled" ||
+    lockedIncident.status === "reserved" ||
+    lockedIncident.status === "fulfilment" ||
+    lockedIncident.status === "received";
+
+  const wave1Row = lockedWaves.find((w) => w.waveNumber === 1) ?? null;
+  let wave2Row = lockedWaves.find((w) => w.waveNumber === 2) ?? null;
+
+  if (isTerminalOrPostReservation || !wave1Row || lockedIncident.status === "open") {
+    const blockedReason: CascadeEvaluationBlockingReason =
+      !wave1Row || lockedIncident.status === "open"
+        ? "wave1_not_started"
+        : lockedIncident.status === "resolved" ||
+            lockedIncident.status === "cancelled"
+          ? "incident_not_active"
+          : "active_reservation";
+
+    const progressionState: CascadeProgressionState =
+      lockedIncident.status === "resolved" ||
+      lockedIncident.status === "cancelled"
+        ? "closed"
+        : blockedReason === "wave1_not_started"
+          ? "not_started"
+          : "blocked_reservation";
+
+    return {
+      evaluatedAt: now.toISOString(),
+      incidentId: lockedIncident.id,
+      incidentReference: lockedIncident.reference,
+      incidentStatus: lockedIncident.status,
+      incidentVersion: lockedIncident.version,
+      progressionState,
+      escalatedToWave2: false,
+      escalationReason: null,
+      escalationReasonLabel: null,
+      wave2Id: wave2Row?.id ?? null,
+      wave2ResponseDeadline: wave2Row?.responseDeadline.toISOString() ?? null,
+      wave2EnquiryCount: 0,
+      expiredEnquiriesCount: 0,
+      expiredWavesCount: 0,
+      completedWavesCount: 0,
+      blockedReason,
+      message: formatBlockingReasonMessage(blockedReason),
+      changed: false,
+      shouldPoll: false,
+    };
+  }
+
+  const [wave1StartedEvent] = await tx
+    .select({ payload: incidentEvents.payload })
+    .from(incidentEvents)
+    .where(
+      and(
+        eq(incidentEvents.workspaceId, lockedIncident.workspaceId),
+        eq(incidentEvents.incidentId, lockedIncident.id),
+        eq(incidentEvents.eventType, "wave_started"),
+      ),
+    )
+    .orderBy(asc(incidentEvents.createdAt))
+    .limit(1);
+
+  const timingMode: CascadeTimingMode = inferWaveTimingMode({
+    startedAt: wave1Row.startedAt,
+    responseDeadline: wave1Row.responseDeadline,
+    explicitTimingMode: wave1StartedEvent?.payload?.timingMode,
+  });
+
+  const wave2Deadlines = computeWave2Deadlines({
+    wave1StartedAt: wave1Row.startedAt,
+    timingMode,
+    initiatedAt: now,
+  });
+
+  // Step 1: Persist expired unanswered enquiries (never touch responded enquiries)
+  const newlyExpiredEnquiries = lockedEnquiries.filter(
+    (e) =>
+      (e.status === "prepared" || e.status === "awaiting_response") &&
+      e.respondedAt === null &&
+      e.expiresAt.getTime() <= now.getTime(),
+  );
+
+  let expiredEnquiriesCount = 0;
+  if (newlyExpiredEnquiries.length > 0) {
+    const expiredIds = newlyExpiredEnquiries.map((e) => e.id);
+
+    // Canonical lock order 3: guest_tokens
+    const tokensToRevoke = await tx
+      .select({
+        id: guestTokens.id,
+        enquiryId: guestTokens.enquiryId,
+      })
+      .from(guestTokens)
+      .where(
+        and(
+          eq(guestTokens.workspaceId, lockedIncident.workspaceId),
+          inArray(guestTokens.enquiryId, expiredIds),
+          eq(guestTokens.purpose, "enquiry_response"),
+          isNull(guestTokens.revokedAt),
+          isNull(guestTokens.usedAt),
+        ),
+      )
+      .orderBy(asc(guestTokens.id))
+      .for("update");
+
+    if (tokensToRevoke.length > 0) {
+      const revokedTokenIds = tokensToRevoke.map((t) => t.id);
+      await tx
+        .update(guestTokens)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(guestTokens.workspaceId, lockedIncident.workspaceId),
+            inArray(guestTokens.id, revokedTokenIds),
+            isNull(guestTokens.revokedAt),
+            isNull(guestTokens.usedAt),
+          ),
+        );
+
+      const revokedCountByEnquiry = new Map<string, number>();
+      for (const tokenRow of tokensToRevoke) {
+        if (tokenRow.enquiryId) {
+          revokedCountByEnquiry.set(
+            tokenRow.enquiryId,
+            (revokedCountByEnquiry.get(tokenRow.enquiryId) ?? 0) + 1,
+          );
+        }
+      }
+
+      for (const [enquiryId, revokedCount] of revokedCountByEnquiry.entries()) {
+        await tx.insert(incidentEvents).values({
+          workspaceId: lockedIncident.workspaceId,
+          incidentId: lockedIncident.id,
+          actorType: "system",
+          actorId: "system:cascade-evaluator",
+          eventType: "guest_token_revoked",
+          payload: {
+            enquiryId,
+            revokedCount,
+            reason: "enquiry_expired",
+          },
+          createdAt: now,
+        });
+      }
+    }
+
+    await tx
+      .update(enquiries)
+      .set({ status: "expired" })
+      .where(
+        and(
+          eq(enquiries.workspaceId, lockedIncident.workspaceId),
+          eq(enquiries.incidentId, lockedIncident.id),
+          inArray(enquiries.id, expiredIds),
+          inArray(enquiries.status, ["prepared", "awaiting_response"]),
+          isNull(enquiries.respondedAt),
+        ),
+      );
+
+    for (const expiredEnq of newlyExpiredEnquiries) {
+      expiredEnq.status = "expired";
+      await tx.insert(incidentEvents).values({
+        workspaceId: lockedIncident.workspaceId,
+        incidentId: lockedIncident.id,
+        actorType: "system",
+        actorId: "system:cascade-evaluator",
+        eventType: "enquiry_expired",
+        payload: {
+          enquiryId: expiredEnq.id,
+          waveId: expiredEnq.waveId,
+          supplierBusinessId: expiredEnq.supplierBusinessId,
+          expiresAt: expiredEnq.expiresAt.toISOString(),
+        },
+        createdAt: now,
+      });
+    }
+
+    expiredEnquiriesCount = newlyExpiredEnquiries.length;
+  }
+
+  const enquiryStateList = lockedEnquiries.map((e) => ({ ...e }));
+
+  // Step 2: Transition overdue / completed active waves cleanly
+  let expiredWavesCount = 0;
+  let completedWavesCount = 0;
+
+  async function evaluateActiveWaveStatus(
+    wave: typeof wave1Row,
+  ): Promise<void> {
+    if (!wave || wave.status !== "active") return;
+    const waveEnqs = enquiryStateList.filter((e) => e.waveId === wave.id);
+    const hasOpenEnquiries = waveEnqs.some(
+      (e) => e.status === "prepared" || e.status === "awaiting_response",
+    );
+    const allResponded =
+      waveEnqs.length > 0 && waveEnqs.every((e) => e.status === "responded");
+    const deadlinePassed = wave.responseDeadline.getTime() <= now.getTime();
+
+    if (!hasOpenEnquiries && allResponded) {
+      await tx
+        .update(cascadeWaves)
+        .set({
+          status: "complete",
+          completedAt: now,
+        })
+        .where(
+          and(
+            eq(cascadeWaves.id, wave.id),
+            eq(cascadeWaves.workspaceId, lockedIncident.workspaceId),
+            eq(cascadeWaves.status, "active"),
+          ),
+        );
+      wave.status = "complete";
+      wave.completedAt = now;
+      completedWavesCount += 1;
+      return;
+    }
+
+    if (deadlinePassed || !hasOpenEnquiries) {
+      await tx
+        .update(cascadeWaves)
+        .set({
+          status: "expired",
+          completedAt: now,
+        })
+        .where(
+          and(
+            eq(cascadeWaves.id, wave.id),
+            eq(cascadeWaves.workspaceId, lockedIncident.workspaceId),
+            eq(cascadeWaves.status, "active"),
+          ),
+        );
+      wave.status = "expired";
+      wave.completedAt = now;
+      expiredWavesCount += 1;
+
+      await tx.insert(incidentEvents).values({
+        workspaceId: lockedIncident.workspaceId,
+        incidentId: lockedIncident.id,
+        actorType: "system",
+        actorId: "system:cascade-evaluator",
+        eventType: "wave_expired",
+        payload: {
+          waveId: wave.id,
+          waveNumber: wave.waveNumber,
+          responseDeadline: wave.responseDeadline.toISOString(),
+          timingMode,
+        },
+        createdAt: now,
+      });
+    }
+  }
+
+  await evaluateActiveWaveStatus(wave1Row);
+  await evaluateActiveWaveStatus(wave2Row);
+
+  // Step 3: Load offers, active reservations, and candidate pool sequentially on tx
+  const offerRows = await tx
+    .select({
+      id: offers.id,
+      matchType: offers.matchType,
+      quantityConfirmed: offers.quantityConfirmed,
+      physicalStockConfirmed: offers.physicalStockConfirmed,
+      validUntil: offers.validUntil,
+      reviewStatus: offers.reviewStatus,
+      withdrawnAt: offers.withdrawnAt,
+    })
+    .from(offers)
+    .where(
+      and(
+        eq(offers.workspaceId, lockedIncident.workspaceId),
+        eq(offers.incidentId, lockedIncident.id),
+      ),
+    );
+
+  const reservationRows = await tx
+    .select({
+      id: reservations.id,
+      status: reservations.status,
+    })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.workspaceId, lockedIncident.workspaceId),
+        eq(reservations.incidentId, lockedIncident.id),
+        inArray(reservations.status, [
+          "pending",
+          "accepted",
+          "dispatched",
+          "received",
+        ]),
+      ),
+    );
+
+  const persistedWave2Candidates = await tx
+    .select({
+      supplierBusinessId: cascadeCandidates.supplierBusinessId,
+      rank: cascadeCandidates.rank,
+      assignedWave: cascadeCandidates.assignedWave,
+      isActiveSupplier: businesses.active,
+    })
+    .from(cascadeCandidates)
+    .innerJoin(
+      businesses,
+      and(
+        eq(cascadeCandidates.workspaceId, businesses.workspaceId),
+        eq(cascadeCandidates.supplierBusinessId, businesses.id),
+      ),
+    )
+    .where(
+      and(
+        eq(cascadeCandidates.workspaceId, lockedIncident.workspaceId),
+        eq(cascadeCandidates.incidentId, lockedIncident.id),
+        eq(cascadeCandidates.assignedWave, 2),
+      ),
+    )
+    .orderBy(
+      asc(cascadeCandidates.rank),
+      asc(cascadeCandidates.supplierBusinessId),
+    );
+
+  const hasActiveReservation =
+    reservationRows.length > 0 ||
+    lockedIncident.status === "reservation_pending";
+
+  const hasSuitableFreshApprovedOffer = offerRows.some((offer) =>
+    isOfferSuitableFreshApproved({
+      offer,
+      incident: {
+        quantity: lockedIncident.quantity,
+        acceptAlternatives: lockedIncident.acceptAlternatives,
+      },
+      now,
+    }),
+  );
+
+  const hasAnyFreshNonRejectedOffer = offerRows.some(
+    (offer) =>
+      offer.reviewStatus !== "rejected" &&
+      offer.withdrawnAt === null &&
+      offer.validUntil.getTime() > now.getTime(),
+  );
+
+  const contactedSupplierIds = new Set(
+    enquiryStateList.map((e) => e.supplierBusinessId),
+  );
+  const eligibleWave2Candidates = persistedWave2Candidates.filter(
+    (c) =>
+      c.isActiveSupplier &&
+      c.supplierBusinessId !== lockedIncident.requestingBusinessId &&
+      !contactedSupplierIds.has(c.supplierBusinessId),
+  );
+
+  let escalatedToWave2 = false;
+  let escalationReason: CascadeEscalationReasonCode | null = null;
+  let wave2EnquiryCount = 0;
+  let blockedReason: CascadeEvaluationBlockingReason | null = null;
+  let updatedIncidentStatus = lockedIncident.status;
+
+  const wave1Enquiries = enquiryStateList.filter(
+    (e) => e.waveId === wave1Row.id,
+  );
+  const allWave1Unavailable =
+    wave1Enquiries.length > 0 &&
+    wave1Enquiries.every(
+      (e) => e.status === "responded" && e.responseKind === "unavailable",
+    );
+  const wave1DeadlineElapsed =
+    wave1Row.responseDeadline.getTime() <= now.getTime();
+
+  // Step 4: Evaluate Wave 2 initiation guards if Wave 2 does not yet exist
+  if (wave2Row !== null) {
+    blockedReason = "wave2_already_initiated";
+  } else if (
+    lockedIncident.status !== "sourcing" &&
+    lockedIncident.status !== "review"
+  ) {
+    blockedReason =
+      lockedIncident.status === "reservation_pending"
+        ? "active_reservation"
+        : "incident_not_active";
+  } else if (hasActiveReservation) {
+    blockedReason = "active_reservation";
+  } else if (hasSuitableFreshApprovedOffer) {
+    blockedReason = "suitable_approved_offer";
+  } else {
+    let triggerReason: CascadeEscalationReasonCode | null = null;
+    if (scope.mode === "manual_expand") {
+      triggerReason = "operator_manual_expansion";
+    } else if (allWave1Unavailable) {
+      triggerReason = "all_wave1_unavailable";
+    } else if (wave1DeadlineElapsed) {
+      triggerReason = "wave1_deadline_elapsed";
+    }
+
+    if (!triggerReason) {
+      blockedReason = "waiting_for_wave1";
+    } else if (wave2Deadlines.remainingWindowMs <= 0) {
+      blockedReason = "sourcing_window_expired";
+    } else if (eligibleWave2Candidates.length === 0) {
+      blockedReason = "no_remaining_candidates";
+    } else {
+      const [insertedWave2] = await tx
+        .insert(cascadeWaves)
+        .values({
+          workspaceId: lockedIncident.workspaceId,
+          incidentId: lockedIncident.id,
+          waveNumber: 2,
+          status: "active",
+          startedAt: now,
+          responseDeadline: wave2Deadlines.responseDeadline,
+          escalationReason: triggerReason,
+        })
+        .returning({
+          id: cascadeWaves.id,
+          waveNumber: cascadeWaves.waveNumber,
+          status: cascadeWaves.status,
+          startedAt: cascadeWaves.startedAt,
+          responseDeadline: cascadeWaves.responseDeadline,
+          completedAt: cascadeWaves.completedAt,
+          escalationReason: cascadeWaves.escalationReason,
+        });
+
+      const insertedWave2Enquiries = await tx
+        .insert(enquiries)
+        .values(
+          eligibleWave2Candidates.map((candidate) => ({
+            workspaceId: lockedIncident.workspaceId,
+            incidentId: lockedIncident.id,
+            waveId: insertedWave2.id,
+            supplierBusinessId: candidate.supplierBusinessId,
+            status: "prepared" as const,
+            preparedAt: now,
+            sharedAt: null,
+            openedAt: null,
+            respondedAt: null,
+            expiresAt: wave2Deadlines.enquiryExpiresAt,
+          })),
+        )
+        .returning({
+          id: enquiries.id,
+          waveId: enquiries.waveId,
+          supplierBusinessId: enquiries.supplierBusinessId,
+          status: enquiries.status,
+          preparedAt: enquiries.preparedAt,
+          respondedAt: enquiries.respondedAt,
+          expiresAt: enquiries.expiresAt,
+          responseKind: enquiries.responseKind,
+        });
+
+      for (const insertedEnq of insertedWave2Enquiries) {
+        enquiryStateList.push(insertedEnq);
+      }
+
+      const eventActorType =
+        triggerReason === "operator_manual_expansion"
+          ? scope.actorType
+          : "system";
+      const eventActorId =
+        triggerReason === "operator_manual_expansion"
+          ? scope.actorId
+          : "system:cascade-evaluator";
+
+      await tx.insert(incidentEvents).values({
+        workspaceId: lockedIncident.workspaceId,
+        incidentId: lockedIncident.id,
+        actorType: eventActorType,
+        actorId: eventActorId,
+        eventType: "wave_escalated",
+        payload: {
+          fromWaveNumber: 1,
+          toWaveNumber: 2,
+          waveId: insertedWave2.id,
+          waveNumber: 2,
+          escalationReason: triggerReason,
+          timingMode,
+          candidateCount: insertedWave2Enquiries.length,
+        },
+        createdAt: now,
+      });
+
+      await tx.insert(incidentEvents).values({
+        workspaceId: lockedIncident.workspaceId,
+        incidentId: lockedIncident.id,
+        actorType: eventActorType,
+        actorId: eventActorId,
+        eventType: "wave_started",
+        payload: {
+          waveId: insertedWave2.id,
+          waveNumber: 2,
+          timingMode,
+          responseDeadline: wave2Deadlines.responseDeadline.toISOString(),
+          enquiryExpiresAt: wave2Deadlines.enquiryExpiresAt.toISOString(),
+          enquiryCount: insertedWave2Enquiries.length,
+        },
+        createdAt: now,
+      });
+
+      for (const insertedEnq of insertedWave2Enquiries) {
+        await tx.insert(incidentEvents).values({
+          workspaceId: lockedIncident.workspaceId,
+          incidentId: lockedIncident.id,
+          actorType: eventActorType,
+          actorId: eventActorId,
+          eventType: "enquiry_prepared",
+          payload: {
+            enquiryId: insertedEnq.id,
+            waveId: insertedWave2.id,
+            waveNumber: 2,
+            supplierBusinessId: insertedEnq.supplierBusinessId,
+            expiresAt: insertedEnq.expiresAt.toISOString(),
+          },
+          createdAt: now,
+        });
+      }
+
+      wave2Row = insertedWave2;
+      escalatedToWave2 = true;
+      escalationReason = triggerReason;
+      wave2EnquiryCount = insertedWave2Enquiries.length;
+      updatedIncidentStatus = "sourcing";
+    }
+  }
+
+  const anyMutated =
+    escalatedToWave2 ||
+    expiredEnquiriesCount > 0 ||
+    expiredWavesCount > 0 ||
+    completedWavesCount > 0;
+
+  let nextVersion = lockedIncident.version;
+  if (anyMutated) {
+    nextVersion = lockedIncident.version + 1;
+    await tx
+      .update(incidents)
+      .set({
+        status: updatedIncidentStatus,
+        version: nextVersion,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(incidents.id, lockedIncident.id),
+          eq(incidents.workspaceId, lockedIncident.workspaceId),
+        ),
+      );
+  }
+
+  if (options.beforeCommitHook) {
+    await options.beforeCommitHook();
+  }
+
+  const openEnquiriesCount = enquiryStateList.filter(
+    (e) =>
+      (e.status === "prepared" || e.status === "awaiting_response") &&
+      e.expiresAt.getTime() > now.getTime(),
+  ).length;
+
+  const remainingWave2EligibleAfter = escalatedToWave2
+    ? 0
+    : eligibleWave2Candidates.length;
+
+  const summary = deriveCascadeSummary({
+    incidentStatus: updatedIncidentStatus,
+    hasWave1: true,
+    wave1Status: wave1Row.status,
+    wave1ResponseDeadline: wave1Row.responseDeadline,
+    hasWave2: wave2Row !== null,
+    wave2Status: wave2Row?.status ?? null,
+    openEnquiriesCount,
+    eligibleWave2CandidatesCount: remainingWave2EligibleAfter,
+    hasActiveReservation,
+    hasSuitableFreshApprovedOffer,
+    hasAnyFreshNonRejectedOffer,
+    overallSourcingEndsAt: wave2Deadlines.overallSourcingEndsAt,
+    now,
+  });
+
+  const escalationReasonLabel = formatEscalationReasonLabel(
+    escalationReason ?? wave2Row?.escalationReason,
+  );
+
+  let message = "Sourcing evaluation completed with no state changes.";
+  if (escalatedToWave2) {
+    message = `Escalated to Wave 2 with ${wave2EnquiryCount} prepared supplier enquiry(ies).`;
+  } else if (expiredEnquiriesCount > 0 || expiredWavesCount > 0) {
+    message =
+      blockedReason && blockedReason !== "waiting_for_wave1"
+        ? `Updated expired sourcing states. ${formatBlockingReasonMessage(blockedReason)}`
+        : "Updated expired sourcing states.";
+  } else if (blockedReason) {
+    message = formatBlockingReasonMessage(blockedReason);
+  }
+
+  return {
+    evaluatedAt: now.toISOString(),
+    incidentId: lockedIncident.id,
+    incidentReference: lockedIncident.reference,
+    incidentStatus: updatedIncidentStatus,
+    incidentVersion: nextVersion,
+    progressionState: summary.progressionState,
+    escalatedToWave2,
+    escalationReason,
+    escalationReasonLabel,
+    wave2Id: wave2Row?.id ?? null,
+    wave2ResponseDeadline: wave2Row?.responseDeadline.toISOString() ?? null,
+    wave2EnquiryCount,
+    expiredEnquiriesCount,
+    expiredWavesCount,
+    completedWavesCount,
+    blockedReason,
+    message,
+    changed: anyMutated,
+    shouldPoll: summary.shouldPoll,
+  };
+}
+
+/**
+ * Operator-authorised transaction helper for Wave 2 escalation and expiry
+ * evaluation (`POST /api/incidents/[id]/evaluate` and incident re-entry).
+ */
+export async function evaluateIncidentCascadeInTx(
+  tx: SparviaTransaction,
+  ctx: AuthorisedWorkspaceContext,
+  incidentId: string,
+  options: EvaluateIncidentCascadeOptions = {},
+): Promise<EvaluateIncidentCascadeResult> {
+  assertPermission(ctx.role, "enquiries:discover_dispatch");
+
+  const parsedIncidentId = UuidSchema.safeParse(incidentId);
+  if (!parsedIncidentId.success) {
+    throw new NotFoundError("Incident not found");
+  }
+
+  return evaluateIncidentCascadeCoreInTx(
+    tx,
+    {
+      workspaceId: ctx.workspaceId,
+      incidentId: parsedIncidentId.data,
+      requestingBusinessId: ctx.businessId,
+      actorType: "operator",
+      actorId: ctx.clerkUserId,
+      mode: options.mode ?? "auto",
+    },
+    options,
+  );
+}
+
+/**
+ * Operator-authorised Wave 2 escalation & overdue expiry evaluation service.
+ */
+export async function evaluateIncidentCascade(
+  ctx: AuthorisedWorkspaceContext,
+  incidentId: string,
+  db?: SparviaDatabase,
+  options: EvaluateIncidentCascadeOptions = {},
+): Promise<EvaluateIncidentCascadeResult> {
+  assertPermission(ctx.role, "enquiries:discover_dispatch");
+
+  const parsedIncidentId = UuidSchema.safeParse(incidentId);
+  if (!parsedIncidentId.success) {
+    throw new NotFoundError("Incident not found");
+  }
+
+  const database = db ?? getDb();
+  return database.transaction((tx) =>
+    evaluateIncidentCascadeInTx(tx, ctx, parsedIncidentId.data, options),
+  );
+}
+
+export async function evaluateIncidentCascadeForAuthenticatedUser(
+  incidentId: string,
+  db?: SparviaDatabase,
+  options: EvaluateIncidentCascadeOptions = {},
+): Promise<EvaluateIncidentCascadeResult> {
+  const clerkUserId = await requireAuthenticatedUserId();
+  const ctx = await requireAuthorisedContext(clerkUserId, {}, db);
+  return evaluateIncidentCascade(ctx, incidentId, db, options);
+}
+
+/**
+ * System-scoped escalation evaluation invoked cleanly after a committed guest
+ * supplier response transaction via `PostResponseCascadeEvaluationBoundary`.
+ */
+export async function evaluateIncidentCascadeSystem(
+  db: SparviaDatabase,
+  params: {
+    workspaceId: string;
+    incidentId: string;
+    actorId: string;
+    now?: Date;
+    beforeCommitHook?: () => Promise<void> | void;
+  },
+): Promise<EvaluateIncidentCascadeResult> {
+  return db.transaction((tx) =>
+    evaluateIncidentCascadeCoreInTx(
+      tx,
+      {
+        workspaceId: params.workspaceId,
+        incidentId: params.incidentId,
+        requestingBusinessId: null,
+        actorType: "system",
+        actorId: params.actorId,
+        mode: "auto",
+      },
+      {
+        now: params.now,
+        beforeCommitHook: params.beforeCommitHook,
+      },
+    ),
+  );
 }

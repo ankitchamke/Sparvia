@@ -1,5 +1,6 @@
 import type { RoutingReasons, TechnicalSpecs } from "@/db/jsonb";
 import type {
+  CascadeProgressionState,
   CascadeTimingMode,
   WorkspaceCascadeActions,
 } from "@/lib/cascade";
@@ -521,6 +522,7 @@ export interface WorkspaceWaveItem {
   startedAt: Date;
   responseDeadline: Date;
   completedAt: Date | null;
+  escalationReason: string | null;
 }
 
 export interface WorkspaceSubmittedOfferSummary {
@@ -576,8 +578,276 @@ export interface IncidentSourcingState {
   wave1: WorkspaceWaveItem | null;
   wave2: WorkspaceWaveItem | null;
   wave1Enquiries: WorkspaceEnquiryItem[];
+  wave2Enquiries: WorkspaceEnquiryItem[];
   actions: WorkspaceCascadeActions;
   staleWave1Candidates: boolean;
+  overallSourcingEndsAt: Date | null;
+  progressionState: CascadeProgressionState;
+  canExpandSearch: boolean;
+  expandSearchUnavailableReason: string | null;
+  eligibleWave2CandidatesCount: number;
+  shouldPoll: boolean;
+  syncFingerprint?: string;
+}
+
+export interface SerializedSubmittedOfferSummary {
+  id: string;
+  matchType: "exact" | "alternative";
+  actualManufacturer: string;
+  actualPartNumber: string;
+  quantityConfirmed: number;
+  unitPricePaise: number;
+  transportCostPaise: number;
+  etaMinutes: number;
+  condition: "new" | "used" | "refurbished";
+  physicalStockConfirmed: boolean;
+  confirmedAt: string;
+  validUntil: string;
+  reviewStatus: "pending" | "approved" | "rejected";
+  withdrawnAt: string | null;
+}
+
+export interface SerializedWorkspaceEnquiryItem {
+  id: string;
+  waveId: string;
+  supplierBusinessId: string;
+  supplierName: string;
+  businessType: "manufacturer" | "dealer" | "workshop";
+  industrialArea: string;
+  city: string;
+  status:
+    | "prepared"
+    | "awaiting_response"
+    | "responded"
+    | "expired"
+    | "cancelled";
+  preparedAt: string;
+  sharedAt: string | null;
+  openedAt: string | null;
+  respondedAt: string | null;
+  expiresAt: string;
+  responseKind: "exact" | "alternative" | "unavailable" | null;
+  responseNotes: string | null;
+  submittedOffer: SerializedSubmittedOfferSummary | null;
+  activeTokenCount: number;
+  activeTokenExpiresAt: string | null;
+  revokedTokenCount: number;
+  canIssueOrReplaceLink: boolean;
+  canMarkShared: boolean;
+}
+
+export interface SerializedWorkspaceWaveItem {
+  id: string;
+  waveNumber: 1 | 2;
+  status: "active" | "complete" | "expired" | "cancelled";
+  timingMode: CascadeTimingMode;
+  startedAt: string;
+  responseDeadline: string;
+  completedAt: string | null;
+  escalationReason: string | null;
+}
+
+export interface SerializedIncidentSourcingState {
+  canDiscoverDispatch: boolean;
+  canUseAcceleratedDemoTiming: boolean;
+  candidates: WorkspaceCascadeCandidateItem[];
+  wave1: SerializedWorkspaceWaveItem | null;
+  wave2: SerializedWorkspaceWaveItem | null;
+  wave1Enquiries: SerializedWorkspaceEnquiryItem[];
+  wave2Enquiries: SerializedWorkspaceEnquiryItem[];
+  actions: WorkspaceCascadeActions;
+  staleWave1Candidates: boolean;
+  overallSourcingEndsAt: string | null;
+  progressionState: CascadeProgressionState;
+  canExpandSearch: boolean;
+  expandSearchUnavailableReason: string | null;
+  eligibleWave2CandidatesCount: number;
+  shouldPoll: boolean;
+  syncFingerprint?: string;
+}
+
+export interface SerializedIncidentWorkspacePatch {
+  generatedAt: string;
+  incidentStatus: IncidentStatus;
+  resolutionOutcome: IncidentResolutionOutcome | null;
+  resolvedAt: string | null;
+  version: number;
+  updatedAt: string;
+  attention: AttentionClassification;
+  sourcing: SerializedIncidentSourcingState;
+  recentEvents?: Array<{
+    id: string;
+    actorType: EventActorType;
+    eventType: IncidentEventType;
+    description: string;
+    createdAt: string;
+  }>;
+  totalEventsCount?: number;
+}
+
+function serializeWaveItem(
+  wave: WorkspaceWaveItem | null,
+): SerializedWorkspaceWaveItem | null {
+  if (!wave) return null;
+  return {
+    ...wave,
+    startedAt: wave.startedAt.toISOString(),
+    responseDeadline: wave.responseDeadline.toISOString(),
+    completedAt: wave.completedAt?.toISOString() ?? null,
+  };
+}
+
+function hydrateWaveItem(
+  wave: SerializedWorkspaceWaveItem | null,
+): WorkspaceWaveItem | null {
+  if (!wave) return null;
+  return {
+    ...wave,
+    startedAt: new Date(wave.startedAt),
+    responseDeadline: new Date(wave.responseDeadline),
+    completedAt: wave.completedAt ? new Date(wave.completedAt) : null,
+  };
+}
+
+function serializeEnquiryItem(
+  item: WorkspaceEnquiryItem,
+): SerializedWorkspaceEnquiryItem {
+  return {
+    ...item,
+    preparedAt: item.preparedAt.toISOString(),
+    sharedAt: item.sharedAt?.toISOString() ?? null,
+    openedAt: item.openedAt?.toISOString() ?? null,
+    respondedAt: item.respondedAt?.toISOString() ?? null,
+    expiresAt: item.expiresAt.toISOString(),
+    activeTokenExpiresAt: item.activeTokenExpiresAt?.toISOString() ?? null,
+    submittedOffer: item.submittedOffer
+      ? {
+          ...item.submittedOffer,
+          confirmedAt: item.submittedOffer.confirmedAt.toISOString(),
+          validUntil: item.submittedOffer.validUntil.toISOString(),
+          withdrawnAt: item.submittedOffer.withdrawnAt?.toISOString() ?? null,
+        }
+      : null,
+  };
+}
+
+function hydrateEnquiryItem(
+  item: SerializedWorkspaceEnquiryItem,
+): WorkspaceEnquiryItem {
+  return {
+    ...item,
+    preparedAt: new Date(item.preparedAt),
+    sharedAt: item.sharedAt ? new Date(item.sharedAt) : null,
+    openedAt: item.openedAt ? new Date(item.openedAt) : null,
+    respondedAt: item.respondedAt ? new Date(item.respondedAt) : null,
+    expiresAt: new Date(item.expiresAt),
+    activeTokenExpiresAt: item.activeTokenExpiresAt
+      ? new Date(item.activeTokenExpiresAt)
+      : null,
+    submittedOffer: item.submittedOffer
+      ? {
+          ...item.submittedOffer,
+          confirmedAt: new Date(item.submittedOffer.confirmedAt),
+          validUntil: new Date(item.submittedOffer.validUntil),
+          withdrawnAt: item.submittedOffer.withdrawnAt
+            ? new Date(item.submittedOffer.withdrawnAt)
+            : null,
+        }
+      : null,
+  };
+}
+
+export function serializeIncidentWorkspacePatch(
+  data: IncidentWorkspaceData,
+): SerializedIncidentWorkspacePatch {
+  return {
+    generatedAt: data.generatedAt.toISOString(),
+    incidentStatus: data.incident.status,
+    resolutionOutcome: data.incident.resolutionOutcome,
+    resolvedAt: data.incident.resolvedAt?.toISOString() ?? null,
+    version: data.incident.version,
+    updatedAt: data.incident.updatedAt.toISOString(),
+    attention: data.attention,
+    sourcing: {
+      canDiscoverDispatch: data.sourcing.canDiscoverDispatch,
+      canUseAcceleratedDemoTiming: data.sourcing.canUseAcceleratedDemoTiming,
+      candidates: data.sourcing.candidates,
+      wave1: serializeWaveItem(data.sourcing.wave1),
+      wave2: serializeWaveItem(data.sourcing.wave2),
+      wave1Enquiries: data.sourcing.wave1Enquiries.map(serializeEnquiryItem),
+      wave2Enquiries: data.sourcing.wave2Enquiries.map(serializeEnquiryItem),
+      actions: data.sourcing.actions,
+      staleWave1Candidates: data.sourcing.staleWave1Candidates,
+      overallSourcingEndsAt:
+        data.sourcing.overallSourcingEndsAt?.toISOString() ?? null,
+      progressionState: data.sourcing.progressionState,
+      canExpandSearch: data.sourcing.canExpandSearch,
+      expandSearchUnavailableReason: data.sourcing.expandSearchUnavailableReason,
+      eligibleWave2CandidatesCount: data.sourcing.eligibleWave2CandidatesCount,
+      shouldPoll: data.sourcing.shouldPoll,
+      syncFingerprint: data.sourcing.syncFingerprint,
+    },
+    recentEvents: data.events.map((e) => ({
+      ...e,
+      createdAt: e.createdAt.toISOString(),
+    })),
+    totalEventsCount: data.totalEventsCount,
+  };
+}
+
+export function applyIncidentWorkspacePatch(
+  current: IncidentWorkspaceData,
+  patch: SerializedIncidentWorkspacePatch,
+): IncidentWorkspaceData {
+  const nextEvents: IncidentActivityItem[] =
+    patch.recentEvents && !current.showingAllEvents && current.timelinePage === 1
+      ? patch.recentEvents.map((e) => ({
+          ...e,
+          createdAt: new Date(e.createdAt),
+        }))
+      : current.events;
+
+  const nextTotalEvents = patch.totalEventsCount ?? current.totalEventsCount;
+
+  return {
+    ...current,
+    generatedAt: new Date(patch.generatedAt),
+    incident: {
+      ...current.incident,
+      status: patch.incidentStatus,
+      resolutionOutcome: patch.resolutionOutcome,
+      resolvedAt: patch.resolvedAt ? new Date(patch.resolvedAt) : null,
+      version: patch.version,
+      updatedAt: new Date(patch.updatedAt),
+    },
+    attention: patch.attention,
+    events: nextEvents,
+    totalEventsCount: nextTotalEvents,
+    hasMoreEvents:
+      patch.recentEvents && !current.showingAllEvents && current.timelinePage === 1
+        ? nextTotalEvents > current.timelineOffset + nextEvents.length
+        : current.hasMoreEvents,
+    sourcing: {
+      canDiscoverDispatch: patch.sourcing.canDiscoverDispatch,
+      canUseAcceleratedDemoTiming: patch.sourcing.canUseAcceleratedDemoTiming,
+      candidates: patch.sourcing.candidates,
+      wave1: hydrateWaveItem(patch.sourcing.wave1),
+      wave2: hydrateWaveItem(patch.sourcing.wave2),
+      wave1Enquiries: patch.sourcing.wave1Enquiries.map(hydrateEnquiryItem),
+      wave2Enquiries: patch.sourcing.wave2Enquiries.map(hydrateEnquiryItem),
+      actions: patch.sourcing.actions,
+      staleWave1Candidates: patch.sourcing.staleWave1Candidates,
+      overallSourcingEndsAt: patch.sourcing.overallSourcingEndsAt
+        ? new Date(patch.sourcing.overallSourcingEndsAt)
+        : null,
+      progressionState: patch.sourcing.progressionState,
+      canExpandSearch: patch.sourcing.canExpandSearch,
+      expandSearchUnavailableReason: patch.sourcing.expandSearchUnavailableReason,
+      eligibleWave2CandidatesCount: patch.sourcing.eligibleWave2CandidatesCount,
+      shouldPoll: patch.sourcing.shouldPoll,
+      syncFingerprint: patch.sourcing.syncFingerprint,
+    },
+  };
 }
 
 export interface IncidentWorkspaceData {

@@ -11,6 +11,7 @@ import {
 } from "@/lib/guest-responses";
 import { formatCategoryLabel } from "@/lib/incidents";
 import { AuthHttpError } from "@/server/auth/errors";
+import { evaluateIncidentCascadeSystem } from "@/server/services/cascade";
 import {
   consumeLockedEnquiryGuestTokenInTx,
   GUEST_TOKEN_SECURITY_HEADERS,
@@ -230,6 +231,8 @@ export interface SubmitGuestEnquiryResponseOptions {
   now?: Date;
   beforeConsumeHook?: () => Promise<void> | void;
   beforeCommitHook?: () => Promise<void> | void;
+  evaluateCascade?: boolean;
+  beforeCascadeEvaluationHook?: () => Promise<void> | void;
 }
 
 /**
@@ -241,6 +244,8 @@ export interface SubmitGuestEnquiryResponseOptions {
  * 4. Enquiry transition -> `responded` + optional pending-review offer insert.
  * 5. Atomic guest token consumption via `consumeLockedEnquiryGuestTokenInTx`.
  * 6. Incident version increment (preserving eligible sourcing state) & genuine events.
+ * 7. Post-commit cascade escalation evaluation isolated so an evaluation fault never
+ *    fails an already-committed supplier response.
  */
 export async function submitGuestEnquiryResponse(
   rawToken: unknown,
@@ -250,7 +255,7 @@ export async function submitGuestEnquiryResponse(
 ): Promise<SubmitGuestResponseResult> {
   const database = db ?? getDb();
 
-  return database.transaction(async (tx) => {
+  const committed = await database.transaction(async (tx) => {
     const locked = await lockAndValidateEnquiryTokenForMutationInTx(tx, {
       rawToken,
       now: options.now,
@@ -485,26 +490,66 @@ export async function submitGuestEnquiryResponse(
     const remainingOpenEnquiriesInWave = remainingRow?.remainingCount ?? 0;
 
     return {
-      receipt: {
-        status: "responded",
-        responseKind: validated.responseKind,
-        respondedAt: confirmedAt.toISOString(),
-        reviewStatus: createdOfferId ? "pending" : null,
-        offerValidUntil,
-        physicalStockConfirmed,
-        requestedIdentifiersMatchedOrUnknown,
-      },
-      enquiryId: locked.enquiryId,
-      offerId: createdOfferId,
-      cascadeEvaluationBoundary: {
-        incidentId: locked.incidentId,
-        waveId: enquiryRow.waveId,
-        remainingOpenEnquiriesInWave,
-        shouldEvaluateEscalation:
-          remainingOpenEnquiriesInWave === 0 && createdOfferId === null,
+      workspaceId: locked.workspaceId,
+      incidentId: locked.incidentId,
+      supplierBusinessId: locked.supplierBusinessId,
+      confirmedAt,
+      result: {
+        receipt: {
+          status: "responded" as const,
+          responseKind: validated.responseKind,
+          respondedAt: confirmedAt.toISOString(),
+          reviewStatus: (createdOfferId ? "pending" : null) as
+            | "pending"
+            | null,
+          offerValidUntil,
+          physicalStockConfirmed,
+          requestedIdentifiersMatchedOrUnknown,
+        },
+        enquiryId: locked.enquiryId,
+        offerId: createdOfferId,
+        cascadeEvaluationBoundary: {
+          incidentId: locked.incidentId,
+          waveId: enquiryRow.waveId,
+          remainingOpenEnquiriesInWave,
+          shouldEvaluateEscalation:
+            remainingOpenEnquiriesInWave === 0 && createdOfferId === null,
+        },
       },
     };
   });
+
+  let evaluationAttempted = false;
+  let escalatedToWave2 = false;
+  let evaluationErrorCaptured = false;
+
+  if (options.evaluateCascade !== false) {
+    evaluationAttempted = true;
+    try {
+      if (options.beforeCascadeEvaluationHook) {
+        await options.beforeCascadeEvaluationHook();
+      }
+      const evaluation = await evaluateIncidentCascadeSystem(database, {
+        workspaceId: committed.workspaceId,
+        incidentId: committed.incidentId,
+        actorId: `supplier:${committed.supplierBusinessId}`,
+        now: committed.confirmedAt,
+      });
+      escalatedToWave2 = evaluation.escalatedToWave2;
+    } catch {
+      evaluationErrorCaptured = true;
+    }
+  }
+
+  return {
+    ...committed.result,
+    cascadeEvaluationBoundary: {
+      ...committed.result.cascadeEvaluationBoundary,
+      evaluationAttempted,
+      escalatedToWave2,
+      evaluationErrorCaptured,
+    },
+  };
 }
 
 export interface RecordGuestEnquiryOpenedResult {

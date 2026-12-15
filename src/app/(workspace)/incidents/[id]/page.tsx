@@ -1,6 +1,6 @@
 import { Layers } from "lucide-react";
 import Link from "next/link";
-import { IncidentWorkspaceView } from "@/components/incidents/incident-workspace-view";
+import { LiveIncidentWorkspace } from "@/components/incidents/live-incident-workspace";
 import { WorkspaceAccessGuard } from "@/components/shell/workspace-access-guard";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -9,6 +9,7 @@ import type { IncidentWorkspaceData } from "@/lib/incident-workspace";
 import { NotFoundError } from "@/server/auth/errors";
 import { hasPermission } from "@/server/auth/permissions";
 import { getWorkspaceShellContext } from "@/server/auth/shell-context";
+import { evaluateIncidentCascade } from "@/server/services/cascade";
 import { getIncidentWorkspaceData } from "@/server/services/incident-queries";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +59,11 @@ export default async function IncidentDetailPage({
 
   let workspaceData: IncidentWorkspaceData | null = null;
   try {
+    if (hasPermission(ctx.membership.role, "enquiries:discover_dispatch")) {
+      await evaluateIncidentCascade(ctx.membership, id, undefined, {
+        mode: "auto",
+      });
+    }
     workspaceData = await getIncidentWorkspaceData(
       ctx.membership,
       id,
@@ -107,8 +113,8 @@ export default async function IncidentDetailPage({
   }
 
   return (
-    <IncidentWorkspaceView
-      data={workspaceData}
+    <LiveIncidentWorkspace
+      initialData={workspaceData}
       justCreated={resolvedSearch.created === "1"}
       defaultAcceleratedDemo={resolvedSearch.demoTiming === "accelerated_demo"}
     />

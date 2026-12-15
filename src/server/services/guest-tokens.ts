@@ -748,6 +748,19 @@ export async function revokeEnquiryGuestTokens(
   });
 }
 
+function wasTokenRevokedBeforeExpiry(params: {
+  revokedAt: Date | null;
+  tokenExpiresAt: Date;
+  enquiryExpiresAt: Date;
+}): boolean {
+  if (params.revokedAt === null) return false;
+  const revokedMs = params.revokedAt.getTime();
+  return (
+    revokedMs < params.tokenExpiresAt.getTime() &&
+    revokedMs < params.enquiryExpiresAt.getTime()
+  );
+}
+
 /**
  * Read-only validation of an untrusted raw guest token for enquiry access.
  *
@@ -909,7 +922,13 @@ export async function validateEnquiryGuestToken(
     };
   }
 
-  if (tokenRow.revokedAt !== null) {
+  if (
+    wasTokenRevokedBeforeExpiry({
+      revokedAt: tokenRow.revokedAt,
+      tokenExpiresAt: tokenRow.expiresAt,
+      enquiryExpiresAt: enquiryRow.expiresAt,
+    })
+  ) {
     return { status: "invalid", canRespond: false, reason: "revoked" };
   }
 
@@ -1173,7 +1192,13 @@ export async function lockAndValidateEnquiryTokenForMutationInTx(
     throw mapInvalidReasonToGuestTokenError("inactive_business");
   }
 
-  if (lockedToken.revokedAt !== null) {
+  if (
+    wasTokenRevokedBeforeExpiry({
+      revokedAt: lockedToken.revokedAt,
+      tokenExpiresAt: lockedToken.expiresAt,
+      enquiryExpiresAt: lockedEnquiry.expiresAt,
+    })
+  ) {
     throw mapInvalidReasonToGuestTokenError("revoked");
   }
 

@@ -425,12 +425,16 @@ export function formatOfferReviewStatusPresentation(
 
 /**
  * Integration boundary state reported after submitting a supplier response
- * so future Task 06-06A cascade evaluation can decide whether Wave 2
- * escalation or wave completion is warranted without blocking active waves.
+ * so server-side cascade evaluation can decide whether Wave 2 escalation
+ * or wave completion is warranted without blocking active waves or risking
+ * rollback of the committed supplier response.
  */
 export interface PostResponseCascadeEvaluationBoundary {
   incidentId: string;
   waveId: string;
   remainingOpenEnquiriesInWave: number;
   shouldEvaluateEscalation: boolean;
+  evaluationAttempted?: boolean;
+  escalatedToWave2?: boolean;
+  evaluationErrorCaptured?: boolean;
 }

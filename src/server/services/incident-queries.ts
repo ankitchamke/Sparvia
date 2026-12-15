@@ -20,12 +20,16 @@ import {
   incidentEvents,
   incidents,
   offers,
+  reservations,
 } from "@/db/schema";
 import {
   canAcknowledgeEnquiryShared,
   canIssueOrReplaceEnquiryLink,
+  CASCADE_TIMING_CONFIG,
+  deriveCascadeSummary,
   deriveWorkspaceCascadeActions,
   inferWaveTimingMode,
+  isOfferSuitableFreshApproved,
 } from "@/lib/cascade";
 import { escapeSqlLikePattern } from "@/lib/business-network";
 import {
@@ -243,7 +247,7 @@ export async function getIncidentWorkspaceData(
     ? TIMELINE_EXPANDED_PAGE_SIZE
     : TIMELINE_DEFAULT_LIMIT;
 
-  const [requestingBusiness, [signalRow], [eventCounts]] = await Promise.all([
+  const [requestingBusiness, [signalRow], [eventCounts], syncFingerprint] = await Promise.all([
     getRequestingBusinessProfile(ctx, db),
     db
       .select(getIncidentSignalColumns(nowIso))
@@ -268,6 +272,7 @@ export async function getIncidentWorkspaceData(
           eq(incidentEvents.incidentId, incident.id),
         ),
       ),
+    getIncidentSourcingSyncDigest(ctx, incident.id, db, now),
   ]);
 
   const totalEventsCount = eventCounts?.totalEventsCount ?? 0;
@@ -365,6 +370,7 @@ export async function getIncidentWorkspaceData(
       startedAt: cascadeWaves.startedAt,
       responseDeadline: cascadeWaves.responseDeadline,
       completedAt: cascadeWaves.completedAt,
+      escalationReason: cascadeWaves.escalationReason,
     })
     .from(cascadeWaves)
     .where(
@@ -392,19 +398,32 @@ export async function getIncidentWorkspaceData(
     wave1TimingModePayload = wave1StartedEvent?.payload?.timingMode;
   }
 
+  const wave1StartedRow = waveRows.find((w) => w.waveNumber === 1) ?? null;
+  const derivedTimingMode = wave1StartedRow
+    ? inferWaveTimingMode({
+        startedAt: wave1StartedRow.startedAt,
+        responseDeadline: wave1StartedRow.responseDeadline,
+        explicitTimingMode: wave1TimingModePayload,
+      })
+    : null;
+
   const mappedWaves: WorkspaceWaveItem[] = waveRows.map((row) => ({
     id: row.id,
     waveNumber: row.waveNumber === 2 ? 2 : 1,
     status: row.status,
-    timingMode: inferWaveTimingMode({
-      startedAt: row.startedAt,
-      responseDeadline: row.responseDeadline,
-      explicitTimingMode:
-        row.waveNumber === 1 ? wave1TimingModePayload : undefined,
-    }),
+    timingMode:
+      row.waveNumber === 2 && derivedTimingMode
+        ? derivedTimingMode
+        : inferWaveTimingMode({
+            startedAt: row.startedAt,
+            responseDeadline: row.responseDeadline,
+            explicitTimingMode:
+              row.waveNumber === 1 ? wave1TimingModePayload : undefined,
+          }),
     startedAt: row.startedAt,
     responseDeadline: row.responseDeadline,
     completedAt: row.completedAt,
+    escalationReason: row.escalationReason ?? null,
   }));
 
   const wave1 = mappedWaves.find((w) => w.waveNumber === 1) ?? null;
@@ -417,7 +436,72 @@ export async function getIncidentWorkspaceData(
   const canUseAcceleratedDemoTiming =
     canDiscoverDispatch && canAccessDemoControls(ctx.clerkUserId, ctx);
 
-  let wave1Enquiries: WorkspaceEnquiryItem[] = [];
+  let allEnquiriesMapped: WorkspaceEnquiryItem[] = [];
+  let hasSuitableFreshApprovedOffer = false;
+  let hasAnyFreshNonRejectedOffer = false;
+
+  const [allIncidentOffers, activeReservationRows] = await Promise.all([
+    db
+      .select({
+        id: offers.id,
+        enquiryId: offers.enquiryId,
+        matchType: offers.matchType,
+        actualManufacturer: offers.actualManufacturer,
+        actualPartNumber: offers.actualPartNumber,
+        quantityConfirmed: offers.quantityConfirmed,
+        unitPricePaise: offers.unitPricePaise,
+        transportCostPaise: offers.transportCostPaise,
+        etaMinutes: offers.etaMinutes,
+        condition: offers.condition,
+        physicalStockConfirmed: offers.physicalStockConfirmed,
+        confirmedAt: offers.confirmedAt,
+        validUntil: offers.validUntil,
+        reviewStatus: offers.reviewStatus,
+        withdrawnAt: offers.withdrawnAt,
+      })
+      .from(offers)
+      .where(
+        and(
+          eq(offers.workspaceId, ctx.workspaceId),
+          eq(offers.incidentId, incident.id),
+        ),
+      ),
+    db
+      .select({ id: reservations.id })
+      .from(reservations)
+      .where(
+        and(
+          eq(reservations.workspaceId, ctx.workspaceId),
+          eq(reservations.incidentId, incident.id),
+          inArray(reservations.status, [
+            "pending",
+            "accepted",
+            "dispatched",
+            "received",
+          ]),
+        ),
+      )
+      .limit(1),
+  ]);
+
+  hasSuitableFreshApprovedOffer = allIncidentOffers.some((offer) =>
+    isOfferSuitableFreshApproved({
+      offer,
+      incident: {
+        quantity: incident.quantity,
+        acceptAlternatives: incident.acceptAlternatives,
+      },
+      now,
+    }),
+  );
+
+  hasAnyFreshNonRejectedOffer = allIncidentOffers.some(
+    (offer) =>
+      offer.reviewStatus !== "rejected" &&
+      offer.withdrawnAt === null &&
+      offer.validUntil.getTime() > now.getTime(),
+  );
+
   if (wave1) {
     const enquiryRows = await db
       .select({
@@ -449,7 +533,6 @@ export async function getIncidentWorkspaceData(
         and(
           eq(enquiries.workspaceId, ctx.workspaceId),
           eq(enquiries.incidentId, incident.id),
-          eq(enquiries.waveId, wave1.id),
         ),
       )
       .orderBy(asc(enquiries.preparedAt), asc(enquiries.id));
@@ -498,53 +581,23 @@ export async function getIncidentWorkspaceData(
       string,
       WorkspaceSubmittedOfferSummary
     >();
-    if (enquiryRows.length > 0) {
-      const enquiryIds = enquiryRows.map((row) => row.id);
-      const offerRows = await db
-        .select({
-          id: offers.id,
-          enquiryId: offers.enquiryId,
-          matchType: offers.matchType,
-          actualManufacturer: offers.actualManufacturer,
-          actualPartNumber: offers.actualPartNumber,
-          quantityConfirmed: offers.quantityConfirmed,
-          unitPricePaise: offers.unitPricePaise,
-          transportCostPaise: offers.transportCostPaise,
-          etaMinutes: offers.etaMinutes,
-          condition: offers.condition,
-          physicalStockConfirmed: offers.physicalStockConfirmed,
-          confirmedAt: offers.confirmedAt,
-          validUntil: offers.validUntil,
-          reviewStatus: offers.reviewStatus,
-          withdrawnAt: offers.withdrawnAt,
-        })
-        .from(offers)
-        .where(
-          and(
-            eq(offers.workspaceId, ctx.workspaceId),
-            eq(offers.incidentId, incident.id),
-            inArray(offers.enquiryId, enquiryIds),
-          ),
-        );
-
-      for (const offerRow of offerRows) {
-        offerByEnquiryId.set(offerRow.enquiryId, {
-          id: offerRow.id,
-          matchType: offerRow.matchType,
-          actualManufacturer: offerRow.actualManufacturer,
-          actualPartNumber: offerRow.actualPartNumber,
-          quantityConfirmed: offerRow.quantityConfirmed,
-          unitPricePaise: offerRow.unitPricePaise,
-          transportCostPaise: offerRow.transportCostPaise,
-          etaMinutes: offerRow.etaMinutes,
-          condition: offerRow.condition,
-          physicalStockConfirmed: offerRow.physicalStockConfirmed,
-          confirmedAt: offerRow.confirmedAt,
-          validUntil: offerRow.validUntil,
-          reviewStatus: offerRow.reviewStatus,
-          withdrawnAt: offerRow.withdrawnAt,
-        });
-      }
+    for (const offerRow of allIncidentOffers) {
+      offerByEnquiryId.set(offerRow.enquiryId, {
+        id: offerRow.id,
+        matchType: offerRow.matchType,
+        actualManufacturer: offerRow.actualManufacturer,
+        actualPartNumber: offerRow.actualPartNumber,
+        quantityConfirmed: offerRow.quantityConfirmed,
+        unitPricePaise: offerRow.unitPricePaise,
+        transportCostPaise: offerRow.transportCostPaise,
+        etaMinutes: offerRow.etaMinutes,
+        condition: offerRow.condition,
+        physicalStockConfirmed: offerRow.physicalStockConfirmed,
+        confirmedAt: offerRow.confirmedAt,
+        validUntil: offerRow.validUntil,
+        reviewStatus: offerRow.reviewStatus,
+        withdrawnAt: offerRow.withdrawnAt,
+      });
     }
 
     const rankBySupplier = new Map(
@@ -558,7 +611,7 @@ export async function getIncidentWorkspaceData(
       return a.id.localeCompare(b.id);
     });
 
-    wave1Enquiries = sortedEnquiryRows.map((row) => {
+    allEnquiriesMapped = sortedEnquiryRows.map((row) => {
       const agg = tokenAggByEnquiryId.get(row.id);
       const activeTokenCount = agg?.activeTokenCount ?? 0;
       return {
@@ -602,7 +655,53 @@ export async function getIncidentWorkspaceData(
     });
   }
 
+  const wave1Enquiries = wave1
+    ? allEnquiriesMapped.filter((e) => e.waveId === wave1.id)
+    : [];
+  const wave2Enquiries = wave2
+    ? allEnquiriesMapped.filter((e) => e.waveId === wave2.id)
+    : [];
+
   const wave1Candidates = candidates.filter((c) => c.assignedWave === 1);
+  const contactedSupplierIds = new Set(
+    allEnquiriesMapped.map((e) => e.supplierBusinessId),
+  );
+  const eligibleWave2CandidatesCount = candidates.filter(
+    (c) =>
+      c.assignedWave === 2 &&
+      c.isActiveSupplier &&
+      !contactedSupplierIds.has(c.supplierBusinessId),
+  ).length;
+
+  const overallSourcingEndsAt = wave1
+    ? new Date(
+        wave1.startedAt.getTime() +
+          CASCADE_TIMING_CONFIG[wave1.timingMode].overallEnquiryMs,
+      )
+    : null;
+
+  const openEnquiriesCount = allEnquiriesMapped.filter(
+    (e) =>
+      (e.status === "prepared" || e.status === "awaiting_response") &&
+      e.expiresAt.getTime() > now.getTime(),
+  ).length;
+
+  const derivedSummary = deriveCascadeSummary({
+    incidentStatus: incident.status,
+    hasWave1: wave1 !== null,
+    wave1Status: wave1?.status ?? null,
+    wave1ResponseDeadline: wave1?.responseDeadline ?? null,
+    hasWave2: wave2 !== null,
+    wave2Status: wave2?.status ?? null,
+    openEnquiriesCount,
+    eligibleWave2CandidatesCount: wave2 ? 0 : eligibleWave2CandidatesCount,
+    hasActiveReservation: activeReservationRows.length > 0,
+    hasSuitableFreshApprovedOffer,
+    hasAnyFreshNonRejectedOffer,
+    overallSourcingEndsAt,
+    now,
+  });
+
   const staleWave1Candidates = wave1Candidates.some(
     (c) => !c.isActiveSupplier,
   );
@@ -680,8 +779,57 @@ export async function getIncidentWorkspaceData(
       wave1,
       wave2,
       wave1Enquiries,
+      wave2Enquiries,
       actions,
       staleWave1Candidates,
+      overallSourcingEndsAt,
+      progressionState: derivedSummary.progressionState,
+      canExpandSearch: canDiscoverDispatch && derivedSummary.canExpandSearch,
+      expandSearchUnavailableReason: derivedSummary.expandSearchUnavailableReason,
+      eligibleWave2CandidatesCount: wave2 ? 0 : eligibleWave2CandidatesCount,
+      shouldPoll: derivedSummary.shouldPoll,
+      syncFingerprint,
     },
   };
+}
+
+/**
+ * Lightweight deterministic digest for controlled 5-second workspace polling.
+ * Allows `POST /api/incidents/[id]/evaluate` to return a small `changed: false`
+ * response without reloading full workspace candidate/event queries when
+ * nothing changed since the client's last sync.
+ */
+export async function getIncidentSourcingSyncDigest(
+  ctx: AuthorisedWorkspaceContext,
+  incidentId: string,
+  db: SparviaDatabase = getDb(),
+  now: Date = new Date(),
+): Promise<string> {
+  const nowIso = now.toISOString();
+  const [row] = await db
+    .select({
+      status: incidents.status,
+      version: incidents.version,
+      wavesSig: sql<string>`coalesce((select string_agg(cw.wave_number::text || ':' || cw.status::text, ',' order by cw.wave_number) from "cascade_waves" cw where cw."workspace_id" = "incidents"."workspace_id" and cw."incident_id" = "incidents"."id"), '')`,
+      enquiriesSig: sql<string>`coalesce((select string_agg(e.id::text || ':' || e.status::text || ':' || coalesce(extract(epoch from e.shared_at)::bigint::text, '0') || ':' || coalesce(extract(epoch from e.opened_at)::bigint::text, '0') || ':' || coalesce(extract(epoch from e.responded_at)::bigint::text, '0') || ':' || case when e.expires_at > ${nowIso}::timestamptz then '1' else '0' end, '|' order by e.id) from "enquiries" e where e."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '')`,
+      offersSig: sql<string>`coalesce((select string_agg(o.id::text || ':' || o.review_status::text || ':' || coalesce(extract(epoch from o.withdrawn_at)::bigint::text, '0') || ':' || case when o.valid_until > ${nowIso}::timestamptz then '1' else '0' end, '|' order by o.id) from "offers" o where o."workspace_id" = "incidents"."workspace_id" and o."incident_id" = "incidents"."id"), '')`,
+      reservationsSig: sql<string>`coalesce((select string_agg(r.id::text || ':' || r.status::text, '|' order by r.id) from "reservations" r where r."workspace_id" = "incidents"."workspace_id" and r."incident_id" = "incidents"."id"), '')`,
+      tokensCount: sql<number>`(select count(*)::int from "guest_tokens" gt inner join "enquiries" e on e."workspace_id" = gt."workspace_id" and e."id" = gt."enquiry_id" where gt."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id" and gt."purpose" = 'enquiry_response' and gt."revoked_at" is null and gt."used_at" is null and gt."expires_at" > ${nowIso}::timestamptz)`,
+      eventsCount: sql<number>`(select count(*)::int from "incident_events" ie where ie."workspace_id" = "incidents"."workspace_id" and ie."incident_id" = "incidents"."id")`,
+    })
+    .from(incidents)
+    .where(
+      and(
+        eq(incidents.id, incidentId),
+        eq(incidents.workspaceId, ctx.workspaceId),
+        eq(incidents.requestingBusinessId, ctx.businessId),
+      ),
+    )
+    .limit(1);
+
+  if (!row) {
+    return "missing";
+  }
+
+  return `${row.status}|v${row.version}|w:${row.wavesSig}|e:${row.enquiriesSig}|o:${row.offersSig}|r:${row.reservationsSig}|t:${row.tokensCount}|ev:${row.eventsCount}`;
 }

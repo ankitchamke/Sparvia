@@ -4,6 +4,8 @@ import type { IncidentStatus, IncidentUrgency } from "@/lib/operations-dashboard
 export const CASCADE_TIMING_MODES = ["standard", "accelerated_demo"] as const;
 export type CascadeTimingMode = (typeof CASCADE_TIMING_MODES)[number];
 
+export const CASCADE_POLL_INTERVAL_MS = 5_000;
+
 export const CASCADE_TIMING_CONFIG = {
   standard: {
     normalWave1Ms: 15 * 60 * 1000,
@@ -22,6 +24,38 @@ export const DispatchWave1InputSchema = z.strictObject({
 });
 
 export type DispatchWave1Input = z.infer<typeof DispatchWave1InputSchema>;
+
+export const EvaluateCascadeInputSchema = z.strictObject({
+  mode: z.enum(["auto", "manual_expand"]).default("auto"),
+  knownFingerprint: z.string().max(128).optional(),
+});
+
+export type EvaluateCascadeInput = z.infer<typeof EvaluateCascadeInputSchema>;
+
+export type CascadeEscalationReasonCode =
+  | "all_wave1_unavailable"
+  | "wave1_deadline_elapsed"
+  | "operator_manual_expansion";
+
+export type CascadeEvaluationBlockingReason =
+  | "incident_not_active"
+  | "wave1_not_started"
+  | "wave2_already_initiated"
+  | "active_reservation"
+  | "suitable_approved_offer"
+  | "sourcing_window_expired"
+  | "no_remaining_candidates"
+  | "waiting_for_wave1";
+
+export type CascadeProgressionState =
+  | "not_started"
+  | "active_wave_1"
+  | "wave_1_elapsed"
+  | "wave_2_active"
+  | "paused_approved_offer"
+  | "blocked_reservation"
+  | "exhausted"
+  | "closed";
 
 export interface ComputedWave1Deadlines {
   timingMode: CascadeTimingMode;
@@ -197,4 +231,299 @@ export function canIssueOrReplaceEnquiryLink(params: {
     return false;
   }
   return params.enquiryExpiresAt.getTime() > params.now.getTime();
+}
+
+export interface ComputedWave2Deadlines {
+  overallSourcingEndsAt: Date;
+  responseDeadline: Date;
+  enquiryExpiresAt: Date;
+  remainingWindowMs: number;
+}
+
+/**
+ * Reconciles Wave 2 and its enquiry expiry strictly with the original overall
+ * sourcing window anchored at `wave1.startedAt`, preventing deadline resets
+ * when Wave 2 opens late or after Wave 1 expiry.
+ */
+export function computeWave2Deadlines(params: {
+  wave1StartedAt: Date;
+  timingMode: CascadeTimingMode;
+  initiatedAt: Date;
+}): ComputedWave2Deadlines {
+  const overallWindowMs =
+    CASCADE_TIMING_CONFIG[params.timingMode].overallEnquiryMs;
+  const overallSourcingEndsAt = new Date(
+    params.wave1StartedAt.getTime() + overallWindowMs,
+  );
+  const remainingWindowMs =
+    overallSourcingEndsAt.getTime() - params.initiatedAt.getTime();
+
+  return {
+    overallSourcingEndsAt,
+    responseDeadline: overallSourcingEndsAt,
+    enquiryExpiresAt: overallSourcingEndsAt,
+    remainingWindowMs,
+  };
+}
+
+/**
+ * Determines whether a persisted offer satisfies PRD suitability rules to
+ * pause automatic Wave 2 expansion:
+ * - human technical review explicitly approved (`approved`)
+ * - explicit physical-stock confirmation recorded
+ * - not withdrawn (`withdrawnAt === null`)
+ * - fresh / unexpired (`validUntil > now`)
+ * - covers full required incident quantity
+ * - respects `acceptAlternatives`
+ */
+export function isOfferSuitableFreshApproved(params: {
+  offer: {
+    matchType: "exact" | "alternative";
+    quantityConfirmed: number;
+    physicalStockConfirmed: boolean;
+    validUntil: Date;
+    reviewStatus: "pending" | "approved" | "rejected";
+    withdrawnAt: Date | null;
+  };
+  incident: {
+    quantity: number;
+    acceptAlternatives: boolean;
+  };
+  now: Date;
+}): boolean {
+  const { offer, incident, now } = params;
+  if (offer.reviewStatus !== "approved") return false;
+  if (!offer.physicalStockConfirmed) return false;
+  if (offer.withdrawnAt !== null) return false;
+  if (offer.validUntil.getTime() <= now.getTime()) return false;
+  if (offer.quantityConfirmed < incident.quantity) return false;
+  if (offer.matchType === "alternative" && !incident.acceptAlternatives) {
+    return false;
+  }
+  return true;
+}
+
+export function formatEscalationReasonLabel(
+  reason: string | null | undefined,
+): string | null {
+  switch (reason) {
+    case "all_wave1_unavailable":
+      return "All Wave 1 suppliers reported unavailable";
+    case "wave1_deadline_elapsed":
+      return "Wave 1 response window elapsed without a suitable approved offer";
+    case "operator_manual_expansion":
+      return "Operator manually expanded search to Wave 2";
+    default:
+      return reason ?? null;
+  }
+}
+
+export function formatBlockingReasonMessage(
+  reason: CascadeEvaluationBlockingReason,
+): string {
+  switch (reason) {
+    case "incident_not_active":
+      return "Incident is no longer in an active sourcing or review stage.";
+    case "wave1_not_started":
+      return "Initiate Wave 1 supplier outreach before expanding to Wave 2.";
+    case "wave2_already_initiated":
+      return "Wave 2 sourcing has already been initiated for this incident.";
+    case "active_reservation":
+      return "Search expansion is paused because a component hold reservation is active.";
+    case "suitable_approved_offer":
+      return "Search expansion is paused because a fresh suitable offer is already approved.";
+    case "sourcing_window_expired":
+      return "The overall sourcing window for this attempt has expired.";
+    case "no_remaining_candidates":
+      return "No additional eligible workspace suppliers remain to contact in Wave 2.";
+    case "waiting_for_wave1":
+      return "Wave 1 is still active within its response window.";
+  }
+}
+
+export interface DerivedCascadeSummary {
+  progressionState: CascadeProgressionState;
+  canExpandSearch: boolean;
+  expandSearchUnavailableReason: string | null;
+  shouldPoll: boolean;
+}
+
+export function deriveCascadeSummary(params: {
+  incidentStatus: IncidentStatus;
+  hasWave1: boolean;
+  wave1Status: "active" | "complete" | "expired" | "cancelled" | null;
+  wave1ResponseDeadline: Date | null;
+  hasWave2: boolean;
+  wave2Status: "active" | "complete" | "expired" | "cancelled" | null;
+  openEnquiriesCount: number;
+  eligibleWave2CandidatesCount: number;
+  hasActiveReservation: boolean;
+  hasSuitableFreshApprovedOffer: boolean;
+  hasAnyFreshNonRejectedOffer: boolean;
+  overallSourcingEndsAt: Date | null;
+  now: Date;
+}): DerivedCascadeSummary {
+  const {
+    incidentStatus,
+    hasWave1,
+    wave1Status,
+    wave1ResponseDeadline,
+    hasWave2,
+    wave2Status,
+    openEnquiriesCount,
+    eligibleWave2CandidatesCount,
+    hasActiveReservation,
+    hasSuitableFreshApprovedOffer,
+    hasAnyFreshNonRejectedOffer,
+    overallSourcingEndsAt,
+    now,
+  } = params;
+
+  if (incidentStatus === "resolved" || incidentStatus === "cancelled") {
+    return {
+      progressionState: "closed",
+      canExpandSearch: false,
+      expandSearchUnavailableReason: formatBlockingReasonMessage(
+        "incident_not_active",
+      ),
+      shouldPoll: false,
+    };
+  }
+
+  if (
+    hasActiveReservation ||
+    incidentStatus === "reservation_pending" ||
+    incidentStatus === "reserved" ||
+    incidentStatus === "fulfilment" ||
+    incidentStatus === "received"
+  ) {
+    return {
+      progressionState: "blocked_reservation",
+      canExpandSearch: false,
+      expandSearchUnavailableReason: formatBlockingReasonMessage(
+        "active_reservation",
+      ),
+      shouldPoll:
+        incidentStatus === "reservation_pending" || openEnquiriesCount > 0,
+    };
+  }
+
+  if (!hasWave1 || incidentStatus === "open") {
+    return {
+      progressionState: "not_started",
+      canExpandSearch: false,
+      expandSearchUnavailableReason: formatBlockingReasonMessage(
+        "wave1_not_started",
+      ),
+      shouldPoll: false,
+    };
+  }
+
+  const sourcingWindowStillOpen =
+    overallSourcingEndsAt !== null &&
+    overallSourcingEndsAt.getTime() > now.getTime();
+
+  const canExpandIncidentStatus =
+    incidentStatus === "sourcing" || incidentStatus === "review";
+
+  let expandSearchUnavailableReason: string | null = null;
+  if (!canExpandIncidentStatus) {
+    expandSearchUnavailableReason = formatBlockingReasonMessage(
+      "incident_not_active",
+    );
+  } else if (hasWave2) {
+    expandSearchUnavailableReason = formatBlockingReasonMessage(
+      "wave2_already_initiated",
+    );
+  } else if (hasSuitableFreshApprovedOffer) {
+    expandSearchUnavailableReason = formatBlockingReasonMessage(
+      "suitable_approved_offer",
+    );
+  } else if (!sourcingWindowStillOpen) {
+    expandSearchUnavailableReason = formatBlockingReasonMessage(
+      "sourcing_window_expired",
+    );
+  } else if (eligibleWave2CandidatesCount === 0) {
+    expandSearchUnavailableReason = formatBlockingReasonMessage(
+      "no_remaining_candidates",
+    );
+  }
+
+  const canExpandSearch = expandSearchUnavailableReason === null;
+  const hasFutureAutoEscalation =
+    canExpandSearch &&
+    wave1ResponseDeadline !== null &&
+    wave1ResponseDeadline.getTime() > now.getTime();
+  const hasLiveExternalOrWaveActivity =
+    wave1Status === "active" ||
+    wave2Status === "active" ||
+    openEnquiriesCount > 0 ||
+    hasFutureAutoEscalation;
+
+  if (hasSuitableFreshApprovedOffer) {
+    return {
+      progressionState: "paused_approved_offer",
+      canExpandSearch: false,
+      expandSearchUnavailableReason: formatBlockingReasonMessage(
+        "suitable_approved_offer",
+      ),
+      shouldPoll: openEnquiriesCount > 0 || wave1Status === "active" || wave2Status === "active",
+    };
+  }
+
+  const wave1Elapsed =
+    wave1ResponseDeadline !== null &&
+    wave1ResponseDeadline.getTime() <= now.getTime();
+
+  const noMoreExpansionPossible =
+    !sourcingWindowStillOpen || eligibleWave2CandidatesCount === 0 || hasWave2;
+
+  const isExhausted =
+    openEnquiriesCount === 0 &&
+    !hasAnyFreshNonRejectedOffer &&
+    wave1Status !== "active" &&
+    (!hasWave2 || wave2Status !== "active") &&
+    noMoreExpansionPossible;
+
+  if (isExhausted) {
+    return {
+      progressionState: "exhausted",
+      canExpandSearch,
+      expandSearchUnavailableReason,
+      shouldPoll: false,
+    };
+  }
+
+  if (hasWave2) {
+    const wave2HasActivityOrOffers =
+      wave2Status === "active" ||
+      openEnquiriesCount > 0 ||
+      hasAnyFreshNonRejectedOffer;
+    return {
+      progressionState: wave2HasActivityOrOffers ? "wave_2_active" : "exhausted",
+      canExpandSearch: false,
+      expandSearchUnavailableReason: formatBlockingReasonMessage(
+        "wave2_already_initiated",
+      ),
+      shouldPoll: hasLiveExternalOrWaveActivity,
+    };
+  }
+
+  if (wave1Elapsed || wave1Status === "expired" || wave1Status === "complete") {
+    return {
+      progressionState: "wave_1_elapsed",
+      canExpandSearch,
+      expandSearchUnavailableReason,
+      shouldPoll:
+        hasLiveExternalOrWaveActivity ||
+        (wave1Elapsed && canExpandSearch),
+    };
+  }
+
+  return {
+    progressionState: "active_wave_1",
+    canExpandSearch,
+    expandSearchUnavailableReason,
+    shouldPoll: true,
+  };
 }

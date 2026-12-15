@@ -24,6 +24,7 @@ import {
   computeElapsedDowntime,
   formatResolutionOutcomeLabel,
   type IncidentWorkspaceData,
+  type SerializedIncidentWorkspacePatch,
 } from "@/lib/incident-workspace";
 import {
   formatCategoryLabel,
@@ -39,12 +40,17 @@ export interface IncidentWorkspaceViewProps {
   data: IncidentWorkspaceData;
   justCreated: boolean;
   defaultAcceleratedDemo?: boolean;
+  onWorkspacePatch?: (
+    patch: SerializedIncidentWorkspacePatch,
+    syncFingerprint: string,
+  ) => void;
 }
 
 export function IncidentWorkspaceView({
   data,
   justCreated,
   defaultAcceleratedDemo = false,
+  onWorkspacePatch,
 }: IncidentWorkspaceViewProps) {
   const { incident, requestingBusiness, attention, generatedAt } = data;
   const generatedAtIso = generatedAt.toISOString();
@@ -312,6 +318,7 @@ export function IncidentWorkspaceView({
                   generatedAtIso={generatedAtIso}
                   sourcing={data.sourcing}
                   defaultAcceleratedDemo={defaultAcceleratedDemo}
+                  onWorkspacePatch={onWorkspacePatch}
                 />
               ) : (
                 <div className="space-y-2 rounded-lg border border-border bg-canvas px-4 py-3.5 text-sm">
