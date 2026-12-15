@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { getDb, type SparviaDatabase } from "@/db";
+import { getDb, type SparviaDatabase, type SparviaTransaction } from "@/db";
 import {
   businessCapabilities,
   businesses,
@@ -92,17 +92,8 @@ export interface ProvisionedDemoResult {
   };
 }
 
-type DemoTransaction = Parameters<Parameters<SparviaDatabase["transaction"]>[0]>[0];
-
-/**
- * Idempotently reconciles and ensures all five approved fictional Nagpur demo
- * businesses and their capability categories exist inside the given demo
- * workspace. Updates recognised legacy Bengaluru demo records in-place to
- * preserve existing UUIDs, memberships, capabilities, and incident references.
- * Fails closed with ConflictError on ambiguous or conflicting records.
- */
-async function ensureDemoNetworkCatalog(
-  tx: DemoTransaction,
+export async function ensureDemoNetworkCatalog(
+  tx: SparviaTransaction,
   workspaceId: string,
 ): Promise<void> {
   const existingBusinesses = await tx
@@ -230,6 +221,170 @@ async function ensureDemoNetworkCatalog(
   }
 }
 
+export async function provisionInitialDemoWorkspaceInTx(
+  tx: SparviaTransaction,
+  clerkUserId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<ProvisionedDemoResult> {
+  if (!canInitialiseDemoWorkspace(clerkUserId, env)) {
+    throw new ForbiddenError(
+      "Demo workspace provisioning is not permitted for this account",
+      "DEMO_PROVISIONING_FORBIDDEN",
+    );
+  }
+
+  // Transaction-scoped advisory lock prevents concurrent duplicate workspace creation
+  // or conflicting catalogue reconciliation for the same owner (PgBouncer safe).
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext('sparvia_demo_init'), hashtext(${clerkUserId}))`,
+  );
+
+  const existingWorkspaces = await tx
+    .select({
+      id: workspaces.id,
+      name: workspaces.name,
+      mode: workspaces.mode,
+      ownerClerkId: workspaces.ownerClerkId,
+    })
+    .from(workspaces)
+    .where(
+      and(
+        eq(workspaces.ownerClerkId, clerkUserId),
+        eq(workspaces.mode, "demo"),
+        isNull(workspaces.archivedAt),
+      ),
+    );
+
+  if (existingWorkspaces.length > 1) {
+    throw new ConflictError(
+      "Multiple active demo workspaces exist for this owner",
+      "DUPLICATE_ACTIVE_DEMO_WORKSPACES",
+    );
+  }
+
+  if (existingWorkspaces.length === 1) {
+    const workspace = existingWorkspaces[0];
+
+    await ensureDemoNetworkCatalog(tx, workspace.id);
+
+    let workspaceName = workspace.name;
+    if (workspaceName === LEGACY_DEMO_WORKSPACE_NAME) {
+      await tx
+        .update(workspaces)
+        .set({ name: DEMO_WORKSPACE_NAME })
+        .where(eq(workspaces.id, workspace.id));
+      workspaceName = DEMO_WORKSPACE_NAME;
+    }
+
+    const existingMemberships = await tx
+      .select({
+        membershipId: businessMemberships.id,
+        role: businessMemberships.role,
+        businessId: businesses.id,
+        businessName: businesses.name,
+        businessType: businesses.businessType,
+      })
+      .from(businessMemberships)
+      .innerJoin(
+        businesses,
+        and(
+          eq(businessMemberships.workspaceId, businesses.workspaceId),
+          eq(businessMemberships.businessId, businesses.id),
+        ),
+      )
+      .where(
+        and(
+          eq(businessMemberships.workspaceId, workspace.id),
+          eq(businessMemberships.clerkUserId, clerkUserId),
+          eq(businesses.active, true),
+        ),
+      );
+
+    if (existingMemberships.length !== 1) {
+      throw new ConflictError(
+        "Existing demo workspace has inconsistent owner membership",
+        "INCONSISTENT_DEMO_WORKSPACE",
+      );
+    }
+
+    const existing = existingMemberships[0];
+    return {
+      status: "existing",
+      workspace: {
+        ...workspace,
+        name: workspaceName,
+      },
+      business: {
+        id: existing.businessId,
+        name: existing.businessName,
+        businessType: existing.businessType,
+      },
+      membership: {
+        id: existing.membershipId,
+        role: existing.role,
+      },
+    };
+  }
+
+  const [workspace] = await tx
+    .insert(workspaces)
+    .values({
+      name: DEMO_WORKSPACE_NAME,
+      mode: "demo",
+      ownerClerkId: clerkUserId,
+    })
+    .returning({
+      id: workspaces.id,
+      name: workspaces.name,
+      mode: workspaces.mode,
+      ownerClerkId: workspaces.ownerClerkId,
+    });
+
+  await ensureDemoNetworkCatalog(tx, workspace.id);
+
+  const [requesterBusiness] = await tx
+    .select({
+      id: businesses.id,
+      name: businesses.name,
+      businessType: businesses.businessType,
+    })
+    .from(businesses)
+    .where(
+      and(
+        eq(businesses.workspaceId, workspace.id),
+        eq(businesses.name, "Vidarbha Precision Engineering"),
+      ),
+    )
+    .limit(1);
+
+  if (!requesterBusiness) {
+    throw new ConflictError(
+      "Failed to resolve provisioned requester business",
+      "DEMO_PROVISIONING_INCONSISTENT",
+    );
+  }
+
+  const [membership] = await tx
+    .insert(businessMemberships)
+    .values({
+      workspaceId: workspace.id,
+      businessId: requesterBusiness.id,
+      clerkUserId,
+      role: "operator",
+    })
+    .returning({
+      id: businessMemberships.id,
+      role: businessMemberships.role,
+    });
+
+  return {
+    status: "created",
+    workspace,
+    business: requesterBusiness,
+    membership,
+  };
+}
+
 /**
  * Idempotently provisions or synchronises an isolated demo workspace with the
  * approved Nagpur five-business demonstration network for an allowlisted,
@@ -247,156 +402,7 @@ export async function provisionInitialDemoWorkspace(
     );
   }
 
-  return db.transaction(async (tx) => {
-    // Transaction-scoped advisory lock prevents concurrent duplicate workspace creation
-    // or conflicting catalogue reconciliation for the same owner (PgBouncer safe).
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtext('sparvia_demo_init'), hashtext(${clerkUserId}))`,
-    );
-
-    const existingWorkspaces = await tx
-      .select({
-        id: workspaces.id,
-        name: workspaces.name,
-        mode: workspaces.mode,
-        ownerClerkId: workspaces.ownerClerkId,
-      })
-      .from(workspaces)
-      .where(
-        and(
-          eq(workspaces.ownerClerkId, clerkUserId),
-          eq(workspaces.mode, "demo"),
-          isNull(workspaces.archivedAt),
-        ),
-      );
-
-    if (existingWorkspaces.length > 1) {
-      throw new ConflictError(
-        "Multiple active demo workspaces exist for this owner",
-        "DUPLICATE_ACTIVE_DEMO_WORKSPACES",
-      );
-    }
-
-    if (existingWorkspaces.length === 1) {
-      const workspace = existingWorkspaces[0];
-
-      await ensureDemoNetworkCatalog(tx, workspace.id);
-
-      let workspaceName = workspace.name;
-      if (workspaceName === LEGACY_DEMO_WORKSPACE_NAME) {
-        await tx
-          .update(workspaces)
-          .set({ name: DEMO_WORKSPACE_NAME })
-          .where(eq(workspaces.id, workspace.id));
-        workspaceName = DEMO_WORKSPACE_NAME;
-      }
-
-      const existingMemberships = await tx
-        .select({
-          membershipId: businessMemberships.id,
-          role: businessMemberships.role,
-          businessId: businesses.id,
-          businessName: businesses.name,
-          businessType: businesses.businessType,
-        })
-        .from(businessMemberships)
-        .innerJoin(
-          businesses,
-          and(
-            eq(businessMemberships.workspaceId, businesses.workspaceId),
-            eq(businessMemberships.businessId, businesses.id),
-          ),
-        )
-        .where(
-          and(
-            eq(businessMemberships.workspaceId, workspace.id),
-            eq(businessMemberships.clerkUserId, clerkUserId),
-            eq(businesses.active, true),
-          ),
-        );
-
-      if (existingMemberships.length !== 1) {
-        throw new ConflictError(
-          "Existing demo workspace has inconsistent owner membership",
-          "INCONSISTENT_DEMO_WORKSPACE",
-        );
-      }
-
-      const existing = existingMemberships[0];
-      return {
-        status: "existing",
-        workspace: {
-          ...workspace,
-          name: workspaceName,
-        },
-        business: {
-          id: existing.businessId,
-          name: existing.businessName,
-          businessType: existing.businessType,
-        },
-        membership: {
-          id: existing.membershipId,
-          role: existing.role,
-        },
-      };
-    }
-
-    const [workspace] = await tx
-      .insert(workspaces)
-      .values({
-        name: DEMO_WORKSPACE_NAME,
-        mode: "demo",
-        ownerClerkId: clerkUserId,
-      })
-      .returning({
-        id: workspaces.id,
-        name: workspaces.name,
-        mode: workspaces.mode,
-        ownerClerkId: workspaces.ownerClerkId,
-      });
-
-    await ensureDemoNetworkCatalog(tx, workspace.id);
-
-    const [requesterBusiness] = await tx
-      .select({
-        id: businesses.id,
-        name: businesses.name,
-        businessType: businesses.businessType,
-      })
-      .from(businesses)
-      .where(
-        and(
-          eq(businesses.workspaceId, workspace.id),
-          eq(businesses.name, "Vidarbha Precision Engineering"),
-        ),
-      )
-      .limit(1);
-
-    if (!requesterBusiness) {
-      throw new ConflictError(
-        "Failed to resolve provisioned requester business",
-        "DEMO_PROVISIONING_INCONSISTENT",
-      );
-    }
-
-    const [membership] = await tx
-      .insert(businessMemberships)
-      .values({
-        workspaceId: workspace.id,
-        businessId: requesterBusiness.id,
-        clerkUserId,
-        role: "operator",
-      })
-      .returning({
-        id: businessMemberships.id,
-        role: businessMemberships.role,
-      });
-
-    return {
-      status: "created",
-      workspace,
-      business: requesterBusiness,
-      membership,
-    };
-  });
+  return db.transaction((tx) =>
+    provisionInitialDemoWorkspaceInTx(tx, clerkUserId, env),
+  );
 }

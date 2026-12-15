@@ -16,6 +16,7 @@ import { generateGuestToken } from "@/server/auth/guest-tokens";
 const mockHarness = vi.hoisted(() => ({
   getGuestEnquiryPublicView: vi.fn(),
   submitGuestEnquiryResponse: vi.fn(),
+  recordGuestEnquiryOpened: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -26,9 +27,11 @@ vi.mock("@/server/services/guest-responses", async (importOriginal) => {
     ...actual,
     getGuestEnquiryPublicView: mockHarness.getGuestEnquiryPublicView,
     submitGuestEnquiryResponse: mockHarness.submitGuestEnquiryResponse,
+    recordGuestEnquiryOpened: mockHarness.recordGuestEnquiryOpened,
   };
 });
 
+import { POST as guestOpenPost } from "@/app/api/guest/[token]/open/route";
 import { GET as guestGet } from "@/app/api/guest/[token]/route";
 import { POST as guestRespondPost } from "@/app/api/guest/[token]/respond/route";
 import { GUEST_TOKEN_SECURITY_HEADERS, GuestTokenError } from "@/server/services/guest-tokens";
@@ -526,6 +529,42 @@ describe("Public guest API route security, DTO allowlisting, and headers", () =>
       error: "This guest enquiry link has already been used",
       code: "TOKEN_ALREADY_USED",
       alreadySubmitted: true,
+    });
+  });
+
+  it("enforces same-origin and security headers on explicit interaction open endpoint without leaking tokens", async () => {
+    const crossSiteOpen = await guestOpenPost(
+      new Request(`http://localhost:3000/api/guest/${token}/open`, {
+        method: "POST",
+        headers: { "sec-fetch-site": "cross-site" },
+      }),
+      { params: Promise.resolve({ token }) },
+    );
+    expect(crossSiteOpen.status).toBe(403);
+    expect(crossSiteOpen.headers.get("Cache-Control")).toBe("no-store");
+    expect(mockHarness.recordGuestEnquiryOpened).not.toHaveBeenCalled();
+
+    mockHarness.recordGuestEnquiryOpened.mockResolvedValue({
+      openedAt: "2026-12-14T10:01:00.000Z",
+      recordedNow: true,
+    });
+    const validOpen = await guestOpenPost(
+      new Request(`http://localhost:3000/api/guest/${token}/open`, {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          origin: "http://localhost:3000",
+        },
+      }),
+      { params: Promise.resolve({ token }) },
+    );
+    expect(validOpen.status).toBe(200);
+    expect(validOpen.headers.get("Cache-Control")).toBe("no-store");
+    expect(validOpen.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(validOpen.headers.get("Referrer-Policy")).toBe("no-referrer");
+    await expect(validOpen.json()).resolves.toEqual({
+      openedAt: "2026-12-14T10:01:00.000Z",
+      recordedNow: true,
     });
   });
 });

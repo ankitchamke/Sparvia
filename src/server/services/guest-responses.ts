@@ -506,3 +506,106 @@ export async function submitGuestEnquiryResponse(
     };
   });
 }
+
+export interface RecordGuestEnquiryOpenedResult {
+  openedAt: string;
+  recordedNow: boolean;
+}
+
+/**
+ * Explicitly records genuine supplier interaction (`openedAt` + `enquiry_opened`
+ * event) when the supplier actively engages with an active enquiry in the UI.
+ *
+ * Never invoked during passive `GET` requests or link previews, never consumes
+ * the guest token (`usedAt`), and remains idempotent across repeated interactions.
+ */
+export async function recordGuestEnquiryOpened(
+  rawToken: unknown,
+  db?: SparviaDatabase,
+  options: { now?: Date } = {},
+): Promise<RecordGuestEnquiryOpenedResult> {
+  const database = db ?? getDb();
+
+  return database.transaction(async (tx) => {
+    const locked = await lockAndValidateEnquiryTokenForMutationInTx(tx, {
+      rawToken,
+      now: options.now,
+    });
+
+    const openedAtNow = locked.evaluatedAt;
+
+    const [enquiryRow] = await tx
+      .select({
+        id: enquiries.id,
+        waveId: enquiries.waveId,
+        preparedAt: enquiries.preparedAt,
+        openedAt: enquiries.openedAt,
+      })
+      .from(enquiries)
+      .where(
+        and(
+          eq(enquiries.id, locked.enquiryId),
+          eq(enquiries.workspaceId, locked.workspaceId),
+          eq(enquiries.incidentId, locked.incidentId),
+        ),
+      )
+      .limit(1);
+
+    if (!enquiryRow) {
+      throw mapGuestTokenReasonToError("inconsistent_scope");
+    }
+
+    if (enquiryRow.openedAt !== null) {
+      return {
+        openedAt: enquiryRow.openedAt.toISOString(),
+        recordedNow: false,
+      };
+    }
+
+    if (openedAtNow.getTime() < enquiryRow.preparedAt.getTime()) {
+      throw new GuestResponseValidationError(
+        409,
+        "INVALID_OPEN_TIMESTAMP",
+        "Opened timestamp cannot precede enquiry preparation.",
+      );
+    }
+
+    const [updated] = await tx
+      .update(enquiries)
+      .set({ openedAt: openedAtNow })
+      .where(
+        and(
+          eq(enquiries.id, locked.enquiryId),
+          eq(enquiries.workspaceId, locked.workspaceId),
+          inArray(enquiries.status, ["prepared", "awaiting_response"]),
+          isNull(enquiries.openedAt),
+          isNull(enquiries.respondedAt),
+        ),
+      )
+      .returning({ openedAt: enquiries.openedAt });
+
+    if (!updated?.openedAt) {
+      throw mapGuestTokenReasonToError("inconsistent_scope");
+    }
+
+    await tx.insert(incidentEvents).values({
+      workspaceId: locked.workspaceId,
+      incidentId: locked.incidentId,
+      actorType: "guest",
+      actorId: `supplier:${locked.supplierBusinessId}`,
+      eventType: "enquiry_opened",
+      payload: {
+        enquiryId: locked.enquiryId,
+        waveId: enquiryRow.waveId,
+        supplierBusinessId: locked.supplierBusinessId,
+        openedAt: updated.openedAt.toISOString(),
+      },
+      createdAt: updated.openedAt,
+    });
+
+    return {
+      openedAt: updated.openedAt.toISOString(),
+      recordedNow: true,
+    };
+  });
+}

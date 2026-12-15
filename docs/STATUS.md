@@ -1,11 +1,47 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 06 — Task 06-04 (Transactional Supplier Responses and Fresh Stock Confirmation)
-- **Phase Status:** Tasks 06-01, 06-01A, 06-02, and 06-03 owner-approved; Task 06-04 implemented and awaiting owner review (Task 06-05+ not started)
+- **Current Phase:** Phase 06 — Task 06-05A (Demo Quick Start and Reset Controls)
+- **Phase Status:** Tasks 06-01, 06-01A, 06-02, 06-03, 06-04, and 06-05 owner-approved; Task 06-05A implemented and awaiting owner review (Task 06-06A+ not started)
 - **Active Branch:** Phase 06 implementation branch (manually managed by the project owner)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
 
-## Task 06-04 Summary (Transactional Supplier Responses & Fresh Stock Confirmation)
+## Task 06-05A Summary (Demo Quick Start and Reset Controls)
+
+- **Demo Controls Backend & Isolation ([src/lib/demo-controls.ts](file:///d:/Projects/Sparvia/src/lib/demo-controls.ts), [src/server/services/demo-controls.ts](file:///d:/Projects/Sparvia/src/server/services/demo-controls.ts), [src/app/api/demo/start/route.ts](file:///d:/Projects/Sparvia/src/app/api/demo/start/route.ts), [src/app/api/demo/reset/route.ts](file:///d:/Projects/Sparvia/src/app/api/demo/reset/route.ts)):**
+  - Enforces Clerk authentication, same-origin checks (`assertSameOrigin`), `DEMO_MODE=true` + `DEMO_ADMIN_CLERK_IDS` allowlist validation, active standard-workspace conflict checks (`403 NON_DEMO_WORKSPACE_FORBIDDEN`), strict Zod validation, `pg_advisory_xact_lock` concurrency serialisation, `clientSubmissionId` idempotent retry lookup, and `Cache-Control: no-store`.
+  - **Start Demo (`startDemoScenario`):** Auto-provisions the isolated 5-business Nagpur workspace if needed and creates the canonical `SP Industrial / SP-VFD-075` emergency incident (`7.5 kW`, `415 V`, `three-phase`, `₹12,000/hr`, `downtimeStartedAt = now - 10m`, `requiredBy = now + 4h`) via `createEmergencyIncidentInTx`. Supports **Guided Demo** (`open` incident) and **Ready to Source** (`persistIncidentDiscoverySnapshotInTx` + `initiateWaveOneInTx` using `standard` or `accelerated_demo` timing without generating tokens or fake responses).
+  - **Restart Demo (`restartDemoScenario`):** Requires `confirmReset: true`, revokes unused unrevoked `guest_tokens` (`revoked_at = now`) and archives retired demo workspaces (`archived_at = now`) non-destructively (zero deletes/truncates), provisions a fresh isolated workspace via `provisionInitialDemoWorkspaceInTx`, and launches the next run cleanly so retired guest links fail closed immediately.
+- **Demo Controls Console & Incident Workspace Polish ([src/app/(workspace)/demo/page.tsx](file:///d:/Projects/Sparvia/src/app/(workspace)/demo/page.tsx), [src/components/demo/demo-controls-panel.tsx](file:///d:/Projects/Sparvia/src/components/demo/demo-controls-panel.tsx), [src/components/incidents/sourcing-coordination-panel.tsx](file:///d:/Projects/Sparvia/src/components/incidents/sourcing-coordination-panel.tsx)):**
+  - Replaced the deferred `/demo` placeholder with compact Precision Operations status, active incident resume (without duplicates), expiry detection, Quick-Start/timing selectors, and a native `<dialog>` confirmation modal for Restart Demo.
+  - Updated `SourcingCoordinationPanel` to describe `/guest/[token]` accurately as live, label elapsed enquiries (`expiresAt <= now`) as `Expired` via `resolveEffectiveEnquiryStatus`, and honour `?demoTiming=accelerated_demo` from Guided Demo redirects.
+- **Verification Scope:**
+  - Verified against full repository checks (recorded directly after final edits) using isolated `randomUUID()` integration workspaces without altering `SP-W763A7` or `SP-722NQM`.
+  - Interactive Clerk-authenticated Playwright walkthrough of `/demo` requires manual verification in a signed-in browser session; automated E2E covers unauthenticated `/api/demo/start` and `/api/demo/reset` `401` boundaries alongside all public/guest E2E specs.
+- **Deferred Beyond Task 06-05A:**
+  - **Task 06-06A:** Wave 2 cascade escalation (`POST /api/incidents/[id]/evaluate`) and controlled workspace polling.
+  - **Task 06-06B:** **Living Cascade — Signature Interactive Visualisation**.
+  - **Task 06-07:** Integration and Security Verification.
+  - Human technical review (`POST /api/offers/[id]/review`), downtime-aware comparison, transactional reservations (`reservation_decision` tokens), fulfilment receipt, incident resolution, and Historical Evidence Memory (`/evidence`).
+
+## Approved Task 06-05 Summary (Premium Mobile-first Guest Supplier Experience)
+
+- **Isolated Public Guest Layout & Dynamic Route ([src/app/guest/layout.tsx](file:///d:/Projects/Sparvia/src/app/guest/layout.tsx), [src/app/guest/[token]/page.tsx](file:///d:/Projects/Sparvia/src/app/guest/%5Btoken%5D/page.tsx), [src/proxy.ts](file:///d:/Projects/Sparvia/src/proxy.ts)):**
+  - Public `/guest/[token]` route sits strictly outside `(workspace)`, requires no Clerk session, uses a restrained Deep Petroleum header with approved Continuity Link artwork (`/brand/sparvia-logo-white.svg`), suppresses workspace navigation, and enforces `GUEST_TOKEN_SECURITY_HEADERS` (`Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`) across both page and API responses via [src/proxy.ts](file:///d:/Projects/Sparvia/src/proxy.ts) plus `force-dynamic` / `revalidate = 0`.
+- **Mobile-first Guest Workflow & Lifecycle Screens ([src/components/guest/guest-enquiry-experience.tsx](file:///d:/Projects/Sparvia/src/components/guest/guest-enquiry-experience.tsx), [src/components/guest/guest-status-screen.tsx](file:///d:/Projects/Sparvia/src/components/guest/guest-status-screen.tsx)):**
+  - Renders scoped enquiry details (`reference`, requesting & supplier names, component specifications, quantity, `requiredBy`, logistics preference, `acceptAlternatives`, `enquiryExpiresAt`) alongside `"No account required"` and non-reservation disclosures.
+  - Supports three distinct response paths: `exact` (prefills known requested identifiers only), conditional `alternative` (blocked cleanly when `acceptAlternatives === false`; starts with blank manufacturer/part/specs and requires substitution notes), and streamlined `unavailable` (optional comment only). Uses `<DateTimePicker>` for offer `validUntil` kept distinct from enquiry/arrival deadlines, unchecked-by-default fresh physical-stock confirmation, accessible inline/server error display, and state preservation across network interruptions.
+  - Covers all lifecycle screens (`active`, `submitted` confirmation with non-reservation notice, read-only `already_submitted` without prior pricing leakage, `malformed`, `not_found`, `revoked`, `expired`, `incident_closed`, `enquiry_cancelled`, and recoverable `temporary_error`).
+- **Genuine Opened-Link Interaction ([src/app/api/guest/[token]/open/route.ts](file:///d:/Projects/Sparvia/src/app/api/guest/%5Btoken%5D/open/route.ts), [src/server/services/guest-responses.ts](file:///d:/Projects/Sparvia/src/server/services/guest-responses.ts), [src/components/incidents/sourcing-coordination-panel.tsx](file:///d:/Projects/Sparvia/src/components/incidents/sourcing-coordination-panel.tsx)):**
+  - Passive `GET` requests remain strictly read-only (`openedAt` untouched). `POST /api/guest/[token]/open` (`recordGuestEnquiryOpened`) runs only on explicit supplier response-option selection, acquires canonical `incidents -> enquiries -> guest_tokens` locks, sets `openedAt` once idempotently without consuming `usedAt`, records one `enquiry_opened` event, and surfaces `openedAt` on operator `SourcingCoordinationPanel` rows.
+- **Verification Results & Limitations:**
+  - Verified against clean checks: `npm run db:check`, `npx next typegen`, `npm run lint` (0 errors, 0 warnings), `npm run typecheck`, `npm run build`, `npm run test` (**106/106** unit tests across 15 files including `guest-responses.test.ts`: 10), `npm run test:integration` (**42/42** PostgreSQL integration tests across 10 files), and `npm run test:e2e` (**20/20** Playwright Chromium tests covering full unauthenticated exact/alternative/unavailable/expired/revoked/malformed/network-recovery workflows across `320px`, `375px`, `390px`, `768px`, and `1440px` viewports with zero horizontal overflow, zero console/hydration errors, and HTTP security header verification).
+  - Preserved `SP-W763A7` and `SP-722NQM` untouched. Hosting/proxy/dev access-log URL exposure for path-based `/guest/[token]` links remains a deployment-level verification item.
+- **Deferred Beyond Task 06-05:**
+  - **Task 06-06A:** Wave 2 cascade escalation (`POST /api/incidents/[id]/evaluate`) and controlled workspace polling.
+  - **Task 06-06B:** **Living Cascade — Signature Interactive Visualisation** (expanding wave boundaries, animated SVG connectors, directional enquiry/confirmation signals, interactive supplier nodes, state-driven transitions, responsive desktop network & vertical mobile cascade with reduced-motion alternatives).
+  - Human technical review (`POST /api/offers/[id]/review`), downtime-aware comparison, transactional reservations (`reservation_decision` tokens), fulfilment receipt, resolution, Historical Evidence Memory (`/evidence`), and `/api/demo/reset`.
+
+## Approved Task 06-04 Summary (Transactional Supplier Responses & Fresh Stock Confirmation)
 
 - **Guest Enquiry DTO & Discriminated Union Validation ([src/lib/guest-responses.ts](file:///d:/Projects/Sparvia/src/lib/guest-responses.ts)):**
   - Explicit allowlist DTOs for `GET /api/guest/[token]`: `active` (`status`, `canRespond: true`, `reference`, `requestingBusinessName`, `supplierBusinessName`, requested `componentName`/`category`/`manufacturer`/`partNumber`/`technicalSpecs`/`quantity`/`requiredBy`/`collectionPreference`/`acceptAlternatives`/`enquiryExpiresAt`/`enquiryStatus`) and minimal `already_submitted` replay DTO (`reference`, `requestingBusinessName`, `supplierBusinessName`, `respondedAt`, omitting previously submitted offer/response payloads). Never exposes `downtimeRatePaise`, competing suppliers, offers, candidate scores, Clerk IDs, or `tokenHash`.

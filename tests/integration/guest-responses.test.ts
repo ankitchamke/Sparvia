@@ -32,6 +32,7 @@ import {
 import {
   getGuestEnquiryPublicView,
   GuestResponseValidationError,
+  recordGuestEnquiryOpened,
   submitGuestEnquiryResponse,
 } from "@/server/services/guest-responses";
 import {
@@ -263,12 +264,43 @@ describe("PostgreSQL integration: Task 06-04 transactional supplier responses", 
       expect(rawJson).not.toContain(fx.eq2.supplierName);
       expect(rawJson).not.toContain(hashGuestToken(fx.tok1.token));
 
+      // Verify passive GET left openedAt null, then explicit open interaction records openedAt idempotently
       const [enq1Untouched] = await db
         .select()
         .from(enquiries)
         .where(eq(enquiries.id, fx.eq1.enquiryId));
       expect(enq1Untouched.openedAt).toBeNull();
       expect(enq1Untouched.sharedAt).toBeNull();
+
+      const firstOpen = await recordGuestEnquiryOpened(fx.tok1.token, db, {
+        now: new Date(t0.getTime() + 5_500),
+      });
+      expect(firstOpen.recordedNow).toBe(true);
+
+      const secondOpen = await recordGuestEnquiryOpened(fx.tok1.token, db, {
+        now: new Date(t0.getTime() + 5_800),
+      });
+      expect(secondOpen).toEqual({
+        openedAt: firstOpen.openedAt,
+        recordedNow: false,
+      });
+
+      const [tokAfterOpen] = await db
+        .select()
+        .from(guestTokens)
+        .where(eq(guestTokens.id, fx.tok1.tokenId));
+      expect(tokAfterOpen.usedAt).toBeNull();
+      expect(
+        await db
+          .select()
+          .from(incidentEvents)
+          .where(
+            and(
+              eq(incidentEvents.incidentId, fx.incidentId),
+              eq(incidentEvents.eventType, "enquiry_opened"),
+            ),
+          ),
+      ).toHaveLength(1);
 
       // Regression check (Section 19): Marking shared preserves issued token untouched
       const sharedAt = new Date(t0.getTime() + 6_000);

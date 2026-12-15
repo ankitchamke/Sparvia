@@ -12,13 +12,14 @@ import {
   Send,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { LocalDateTime } from "@/components/incidents/elapsed-downtime";
 import { WaveCountdown } from "@/components/incidents/wave-countdown";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatBusinessTypeLabel } from "@/lib/business-network";
 import type { CascadeTimingMode } from "@/lib/cascade";
+import { resolveEffectiveEnquiryStatus } from "@/lib/demo-controls";
 import {
   formatOfferConditionLabel,
   formatOfferReviewStatusPresentation,
@@ -46,6 +47,7 @@ export interface SourcingCoordinationPanelProps {
   urgency: IncidentUrgency;
   generatedAtIso: string;
   sourcing: IncidentSourcingState;
+  defaultAcceleratedDemo?: boolean;
 }
 
 function getEnquiryStatusPresentation(
@@ -135,16 +137,45 @@ export function SourcingCoordinationPanel({
   urgency,
   generatedAtIso,
   sourcing,
+  defaultAcceleratedDemo = false,
 }: SourcingCoordinationPanelProps) {
   const router = useRouter();
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const [clientNowMs, setClientNowMs] = useState<number | null>(null);
   const [discoverPending, setDiscoverPending] = useState(false);
   const [dispatchPending, setDispatchPending] = useState(false);
   const [linkPendingId, setLinkPendingId] = useState<string | null>(null);
   const [sharePendingId, setSharePendingId] = useState<string | null>(null);
-  const [acceleratedDemo, setAcceleratedDemo] = useState(false);
+  const [acceleratedDemo, setAcceleratedDemo] = useState(
+    Boolean(defaultAcceleratedDemo && sourcing.canUseAcceleratedDemoTiming),
+  );
   const [emptyDiscoveryEvaluated, setEmptyDiscoveryEvaluated] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const hasPendingExpiringEnquiries = sourcing.wave1Enquiries.some(
+    (e) => e.status === "prepared" || e.status === "awaiting_response",
+  );
+
+  useEffect(() => {
+    if (!isClient || !hasPendingExpiringEnquiries) return;
+    const tick = () => setClientNowMs(Date.now());
+    const initTimer = window.setTimeout(tick, 0);
+    const interval = window.setInterval(tick, 5_000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(interval);
+    };
+  }, [hasPendingExpiringEnquiries, isClient]);
+
+  const effectiveNow =
+    isClient && clientNowMs !== null
+      ? new Date(clientNowMs)
+      : new Date(generatedAtIso);
 
   // Kept strictly in short-lived React memory (never persisted to storage or URLs).
   const [issuedLinksByEnquiryId, setIssuedLinksByEnquiryId] = useState<
@@ -677,8 +708,9 @@ export function SourcingCoordinationPanel({
             <p>
               Individual enquiry links remain valid until their own expiry time
               even after the Wave 1 escalation window elapses. Scoped supplier
-              guest destination (<code className="font-mono">/guest/[token]</code>
-              ) is scheduled for Task 06-05 and is not yet live.
+              links open directly at{" "}
+              <code className="font-mono">/guest/[token]</code> without
+              requiring a supplier account.
             </p>
           </div>
 
@@ -689,14 +721,20 @@ export function SourcingCoordinationPanel({
 
             <ul className="space-y-3">
               {sourcing.wave1Enquiries.map((enquiry) => {
-                const badge = getEnquiryStatusPresentation(enquiry.status);
+                const effectiveStatus = resolveEffectiveEnquiryStatus({
+                  status: enquiry.status,
+                  expiresAt: enquiry.expiresAt,
+                  now: effectiveNow,
+                });
+                const badge = getEnquiryStatusPresentation(effectiveStatus);
+                const isExpiredEnquiry = effectiveStatus === "expired";
                 const inMemoryLink = issuedLinksByEnquiryId[enquiry.id];
                 const hasIssuedCredential =
                   enquiry.activeTokenCount > 0 || Boolean(inMemoryLink);
                 const isIssuing = linkPendingId === enquiry.id;
                 const isSharing = sharePendingId === enquiry.id;
                 const canShareNow =
-                  enquiry.status === "prepared" &&
+                  effectiveStatus === "prepared" &&
                   sourcing.canDiscoverDispatch &&
                   (enquiry.canMarkShared || Boolean(inMemoryLink));
 
@@ -734,6 +772,15 @@ export function SourcingCoordinationPanel({
                             Marked as shared{" "}
                             <LocalDateTime
                               iso={enquiry.sharedAt.toISOString()}
+                              className="font-mono text-text-primary"
+                            />
+                          </p>
+                        ) : null}
+                        {enquiry.openedAt ? (
+                          <p className="mt-0.5 text-[11px]">
+                            Link opened{" "}
+                            <LocalDateTime
+                              iso={enquiry.openedAt.toISOString()}
                               className="font-mono text-text-primary"
                             />
                           </p>
@@ -876,6 +923,11 @@ export function SourcingCoordinationPanel({
                           </p>
                         ) : null}
                       </div>
+                    ) : isExpiredEnquiry ? (
+                      <p className="rounded-md border border-border bg-canvas px-3 py-2 text-[11px] text-text-secondary">
+                        Enquiry validity window has expired — supplier guest
+                        links for this enquiry can no longer accept responses.
+                      </p>
                     ) : inMemoryLink ? (
                       <div className="space-y-2 rounded-md border border-status-info-fg/25 bg-canvas p-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-secondary">
@@ -949,7 +1001,8 @@ export function SourcingCoordinationPanel({
                     )}
 
                     {sourcing.canDiscoverDispatch &&
-                    enquiry.canIssueOrReplaceLink ? (
+                    enquiry.canIssueOrReplaceLink &&
+                    !isExpiredEnquiry ? (
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <Button
@@ -969,7 +1022,7 @@ export function SourcingCoordinationPanel({
                                 : "Generate supplier link"}
                           </Button>
 
-                          {enquiry.status === "prepared" ? (
+                          {effectiveStatus === "prepared" ? (
                             <Button
                               variant="primary"
                               size="sm"
@@ -990,7 +1043,7 @@ export function SourcingCoordinationPanel({
                           ) : null}
                         </div>
 
-                        {enquiry.status === "prepared" ? (
+                        {effectiveStatus === "prepared" ? (
                           <span className="text-[11px] text-text-secondary">
                             Copying a link never marks it shared or confirms
                             delivery.

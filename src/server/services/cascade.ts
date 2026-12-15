@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb, type SparviaDatabase } from "@/db";
+import { getDb, type SparviaDatabase, type SparviaTransaction } from "@/db";
 import { RoutingReasonsSchema, type RoutingReasons } from "@/db/jsonb";
 import {
   businesses,
@@ -122,10 +122,10 @@ export interface PersistDiscoverySnapshotOptions {
  * cleanly replace the snapshot. Once Wave 1 starts, discovery snapshots cannot
  * be replaced or reordered.
  */
-export async function persistIncidentDiscoverySnapshot(
+export async function persistIncidentDiscoverySnapshotInTx(
+  tx: SparviaTransaction,
   ctx: AuthorisedWorkspaceContext,
   incidentId: string,
-  db?: SparviaDatabase,
   options: PersistDiscoverySnapshotOptions = {},
 ): Promise<DiscoverySnapshotResult> {
   assertPermission(ctx.role, "enquiries:discover_dispatch");
@@ -135,10 +135,7 @@ export async function persistIncidentDiscoverySnapshot(
     throw new NotFoundError("Incident not found");
   }
 
-  const database = db ?? getDb();
-
-  return database.transaction(async (tx) => {
-    // Canonical lock order 1: incidents row
+  // Canonical lock order 1: incidents row
     const [lockedIncident] = await tx
       .select({
         id: incidents.id,
@@ -266,7 +263,25 @@ export async function persistIncidentDiscoverySnapshot(
       wave2Count,
       candidates,
     };
-  });
+}
+
+export async function persistIncidentDiscoverySnapshot(
+  ctx: AuthorisedWorkspaceContext,
+  incidentId: string,
+  db?: SparviaDatabase,
+  options: PersistDiscoverySnapshotOptions = {},
+): Promise<DiscoverySnapshotResult> {
+  assertPermission(ctx.role, "enquiries:discover_dispatch");
+
+  const parsedIncidentId = UuidSchema.safeParse(incidentId);
+  if (!parsedIncidentId.success) {
+    throw new NotFoundError("Incident not found");
+  }
+
+  const database = db ?? getDb();
+  return database.transaction((tx) =>
+    persistIncidentDiscoverySnapshotInTx(tx, ctx, parsedIncidentId.data, options),
+  );
 }
 
 export async function persistIncidentDiscoverySnapshotForAuthenticatedUser(
@@ -318,10 +333,10 @@ export interface InitiateWave1Options {
  * - Handles duplicate/concurrent retries idempotently without duplicating rows,
  *   duplicating events, or resetting deadlines.
  */
-export async function initiateWaveOne(
+export async function initiateWaveOneInTx(
+  tx: SparviaTransaction,
   ctx: AuthorisedWorkspaceContext,
   incidentId: string,
-  db?: SparviaDatabase,
   options: InitiateWave1Options = {},
 ): Promise<InitiateWave1Result> {
   assertPermission(ctx.role, "enquiries:discover_dispatch");
@@ -343,10 +358,8 @@ export async function initiateWaveOne(
   }
 
   const requestedTimingMode = parsedInput.data.timingMode;
-  const database = db ?? getDb();
 
-  return database.transaction(async (tx) => {
-    // Canonical lock order 1: incidents row
+  // Canonical lock order 1: incidents row
     const [lockedIncident] = await tx
       .select({
         id: incidents.id,
@@ -765,7 +778,25 @@ export async function initiateWaveOne(
       enquiryExpiresAt: deadlines.enquiryExpiresAt.toISOString(),
       enquiries: enquirySummaries,
     };
-  });
+}
+
+export async function initiateWaveOne(
+  ctx: AuthorisedWorkspaceContext,
+  incidentId: string,
+  db?: SparviaDatabase,
+  options: InitiateWave1Options = {},
+): Promise<InitiateWave1Result> {
+  assertPermission(ctx.role, "enquiries:discover_dispatch");
+
+  const parsedIncidentId = UuidSchema.safeParse(incidentId);
+  if (!parsedIncidentId.success) {
+    throw new NotFoundError("Incident not found");
+  }
+
+  const database = db ?? getDb();
+  return database.transaction((tx) =>
+    initiateWaveOneInTx(tx, ctx, parsedIncidentId.data, options),
+  );
 }
 
 export async function initiateWaveOneForAuthenticatedUser(

@@ -38,11 +38,13 @@ import {
 export interface IncidentWorkspaceViewProps {
   data: IncidentWorkspaceData;
   justCreated: boolean;
+  defaultAcceleratedDemo?: boolean;
 }
 
 export function IncidentWorkspaceView({
   data,
   justCreated,
+  defaultAcceleratedDemo = false,
 }: IncidentWorkspaceViewProps) {
   const { incident, requestingBusiness, attention, generatedAt } = data;
   const generatedAtIso = generatedAt.toISOString();
@@ -309,6 +311,7 @@ export function IncidentWorkspaceView({
                   urgency={incident.urgency}
                   generatedAtIso={generatedAtIso}
                   sourcing={data.sourcing}
+                  defaultAcceleratedDemo={defaultAcceleratedDemo}
                 />
               ) : (
                 <div className="space-y-2 rounded-lg border border-border bg-canvas px-4 py-3.5 text-sm">

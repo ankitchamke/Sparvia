@@ -26,7 +26,7 @@ Actual wave assignments always derive from deterministic discovery and ranking (
 - **Quantity:** `1`
 - **Urgency:** `critical` (server-evaluated explicit demo response window: **20 seconds**)
 - **Estimated Downtime Rate:** ₹12,000/hour (`1,200,000` paise)
-- **Required Arrival:** Within two hours
+- **Required Arrival:** Four hours after server scenario creation (`now + 4h`; downtime started `now - 10m`)
 - **Intended Escalation & Manual Supplier Response Roles:**
   1. Wave 1 is initiated (Orange City Automation & Controls and Axiswell Industrial Components at `45` pts each).
   2. Orange City Automation & Controls reports unavailable.
@@ -37,6 +37,12 @@ Actual wave assignments always derive from deterministic discovery and ranking (
   7. Later-phase technical review and downtime-aware comparison identify the preferred suitable offer (`Central India Packaging Works` on projected combined cost).
 - **Historical Evidence Memory:** Surfaced strictly as historical routing evidence (90-day lookback) and never represented as confirmed live stock.
 
-## 3. Isolation Strategy (`PHASE-03-ARCHITECTURE.md` §03.16)
+## 3. Isolation & Quick-Start Strategy (Task 06-05A & `PHASE-03-ARCHITECTURE.md` §03.16)
 
-Each authorised demo run uses its own `workspaces.id`. Demo resets archive the previous workspace (`archived_at`) and revoke/expire workspace-scoped tokens rather than truncating shared tables.
+Each authorised demo run uses its own `workspaces.id`. Within `/demo` (**Demo Controls**, restricted to `DEMO_MODE=true` and `DEMO_ADMIN_CLERK_IDS` in isolated `mode = 'demo'` workspaces):
+
+- **Start Demo (`POST /api/demo/start`):** One-click creation of the canonical `SP Industrial / SP-VFD-075` emergency incident using server-relative timestamps (`downtimeStartedAt = now - 10m`, `requiredBy = now + 4h`) without clearing prior records.
+  - **Guided Demo** (default): creates the `open` incident and navigates to `/incidents/[id]` for manual discovery and Wave 1 initiation (`?demoTiming=` preselects the timing toggle).
+  - **Ready to Source**: runs deterministic supplier discovery and Wave 1 initiation transactionally (`20s` Wave 1 / `3m` enquiry in accelerated demo timing; `5m` Wave 1 / `60m` enquiry in standard timing) with zero pre-issued guest tokens or auto-submitted supplier responses.
+- **Resume Demo:** Opens the active unarchived demo run directly without creating duplicate incidents. When enquiries have expired (`expiresAt <= now` or `responded + pending = 0` expired run), Demo Controls flags expiry honestly and guides the operator to **Restart Demo** rather than extending expired credentials.
+- **Restart Demo (`POST /api/demo/reset`):** Requires explicit modal confirmation (`confirmReset: true`), verifies zero non-demo active workspace conflict, marks existing owner demo workspaces `archived_at = now`, explicitly sets `revoked_at = now` on unused unrevoked `guest_tokens` belonging to retired workspaces (never deleting or truncating prior incidents, offers, events, or businesses), provisions a fresh isolated five-business Nagpur demo workspace, and starts a new scenario run.

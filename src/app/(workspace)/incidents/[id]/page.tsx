@@ -110,6 +110,7 @@ export default async function IncidentDetailPage({
     <IncidentWorkspaceView
       data={workspaceData}
       justCreated={resolvedSearch.created === "1"}
+      defaultAcceleratedDemo={resolvedSearch.demoTiming === "accelerated_demo"}
     />
   );
 }

@@ -14,14 +14,20 @@ test.describe("Phase 04 authentication foundation", () => {
   test("unauthenticated protected API request returns 401", async ({
     request,
   }) => {
-    const response = await request.post("/api/demo/initialise", {
-      data: {},
-    });
-    expect(response.status()).toBe(401);
-    await expect(response.json()).resolves.toEqual({
-      error: "Authentication required",
-      code: "UNAUTHENTICATED",
-    });
+    for (const endpoint of [
+      "/api/demo/initialise",
+      "/api/demo/start",
+      "/api/demo/reset",
+    ]) {
+      const response = await request.post(endpoint, {
+        data: {},
+      });
+      expect(response.status()).toBe(401);
+      await expect(response.json()).resolves.toEqual({
+        error: "Authentication required",
+        code: "UNAUTHENTICATED",
+      });
+    }
   });
 
   test("unauthenticated Phase 06-03 cascade, link, and share API endpoints return 401", async ({
