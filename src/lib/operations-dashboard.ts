@@ -501,14 +501,39 @@ export function formatIncidentEventDescription(
       return "Supplier declined reservation hold";
     case "reservation_expired":
       return "Reservation hold expired";
-    case "reservation_dispatched":
+    case "reservation_dispatched": {
+      if (payload.arrangement === "collection") {
+        return "Replacement component dispatched for factory collection";
+      }
+      if (payload.arrangement === "delivery") {
+        return "Replacement component dispatched for supplier delivery";
+      }
       return "Replacement component dispatched";
-    case "reservation_received":
+    }
+    case "reservation_received": {
+      if (
+        typeof payload.quantityReceived === "number" &&
+        Number.isInteger(payload.quantityReceived) &&
+        payload.quantityReceived > 0
+      ) {
+        return `Physical component receipt verified (${payload.quantityReceived} unit${payload.quantityReceived === 1 ? "" : "s"})`;
+      }
       return "Replacement component receipt recorded";
+    }
     case "reservation_cancelled":
       return "Reservation hold cancelled";
-    case "incident_resolved":
-      return "Emergency incident resolved";
+    case "incident_resolved": {
+      switch (payload.outcome) {
+        case "resolved_through_network":
+          return "Production restored and incident resolved through Sparvia network";
+        case "sourced_externally":
+          return "Incident closed — replacement component sourced externally";
+        case "unresolved":
+          return "Incident closed unresolved without restoration";
+        default:
+          return "Emergency incident resolved";
+      }
+    }
     case "incident_cancelled":
       return "Emergency incident cancelled";
   }

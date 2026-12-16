@@ -7,6 +7,7 @@ import {
   LiveRequiredArrivalMeta,
   LocalDateTime,
 } from "@/components/incidents/elapsed-downtime";
+import { FulfilmentResolutionPanel } from "@/components/incidents/fulfilment-resolution-panel";
 import { IncidentActivityTimeline } from "@/components/incidents/incident-activity-timeline";
 import {
   IncidentStatusBadge,
@@ -23,7 +24,6 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   computeElapsedDowntime,
-  formatResolutionOutcomeLabel,
   type IncidentWorkspaceData,
   type SerializedIncidentWorkspacePatch,
 } from "@/lib/incident-workspace";
@@ -210,7 +210,10 @@ export function IncidentWorkspaceView({
                 </>
               ) : incident.status === "resolved" ? (
                 <>
-                  Stopped at <LocalDateTime iso={elapsed.endAt.toISOString()} />
+                  {incident.resolutionOutcome === "resolved_through_network"
+                    ? "Production restored at "
+                    : "Closed at "}
+                  <LocalDateTime iso={elapsed.endAt.toISOString()} />
                 </>
               ) : (
                 <>
@@ -261,82 +264,79 @@ export function IncidentWorkspaceView({
 
       {/* Primary Sourcing Workspace + Supporting Details */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Main Left Column (~66%): Sourcing Coordination + Activity Timeline */}
+        {/* Main Left Column (~66%): Fulfilment/Closure, Living Cascade, Offer Review & Activity */}
         <div className="space-y-6 lg:col-span-8">
-          {/* Primary Sourcing Coordination Workspace & Future Cascade Slot */}
-          <Panel aria-labelledby="sourcing-coordination-heading">
-            <PanelHeader>
-              <SectionHeader
-                headingId="sourcing-coordination-heading"
-                title="Living Cascade"
-                description="Two-wave supplier discovery and live confirmation network."
-                badge={
-                  <StatusBadge
-                    variant={
-                      attention.category === "operator_action"
-                        ? "warning"
-                        : attention.category === "waiting_external"
-                          ? "info"
-                          : "neutral"
-                    }
-                  >
-                    {attention.nextActionLabel}
-                  </StatusBadge>
-                }
-              />
-            </PanelHeader>
-            <PanelContent className="space-y-4">
-              {isTerminal ? (
-                <div className="space-y-3 rounded-lg border border-border bg-canvas px-4 py-3.5 text-sm">
-                  <p className="font-medium text-text-primary">
-                    {incident.status === "resolved"
-                      ? formatResolutionOutcomeLabel(incident.resolutionOutcome)
-                      : "Emergency request cancelled"}
-                  </p>
-                  {incident.resolvedAt ? (
-                    <p className="text-xs text-text-secondary">
-                      Recorded at{" "}
-                      <LocalDateTime
-                        iso={incident.resolvedAt.toISOString()}
-                        className="font-mono text-text-primary"
-                      />
-                    </p>
-                  ) : null}
-                  {incident.resolutionNotes ? (
-                    <p className="text-xs leading-relaxed text-text-secondary">
-                      {incident.resolutionNotes}
-                    </p>
-                  ) : null}
-                </div>
-              ) : incident.status === "open" ||
-                incident.status === "sourcing" ||
-                data.sourcing.wave1 !== null ? (
-                <SourcingCoordinationPanel
-                  incidentId={incident.id}
-                  incidentReference={incident.reference}
-                  incidentStatus={incident.status}
-                  componentName={incident.componentName}
-                  partNumber={incident.partNumber}
-                  quantity={incident.quantity}
-                  urgency={incident.urgency}
-                  generatedAtIso={generatedAtIso}
-                  sourcing={data.sourcing}
-                  defaultAcceleratedDemo={defaultAcceleratedDemo}
-                  onWorkspacePatch={onWorkspacePatch}
+          {isTerminal ||
+          incident.status === "reserved" ||
+          incident.status === "fulfilment" ||
+          incident.status === "received" ? (
+            <FulfilmentResolutionPanel
+              incident={incident}
+              reservations={data.sourcing.reservations ?? []}
+              fulfilmentDetails={data.sourcing.fulfilmentDetails}
+              operationalMetrics={data.operationalMetrics}
+              generatedAtIso={generatedAtIso}
+              canRecordFulfilment={data.sourcing.canRecordFulfilment ?? false}
+              canResolveIncident={data.sourcing.canResolveIncident ?? false}
+              onWorkspacePatch={onWorkspacePatch}
+            />
+          ) : null}
+
+          {/* Primary Sourcing Coordination Workspace & Living Cascade */}
+          {!isTerminal || data.sourcing.wave1 !== null ? (
+            <Panel aria-labelledby="sourcing-coordination-heading">
+              <PanelHeader>
+                <SectionHeader
+                  headingId="sourcing-coordination-heading"
+                  title="Living Cascade"
+                  description="Two-wave supplier discovery and live confirmation network."
+                  badge={
+                    <StatusBadge
+                      variant={
+                        attention.category === "operator_action"
+                          ? "warning"
+                          : attention.category === "waiting_external"
+                            ? "info"
+                            : "neutral"
+                      }
+                    >
+                      {attention.nextActionLabel}
+                    </StatusBadge>
+                  }
                 />
-              ) : (
-                <div className="space-y-2 rounded-lg border border-border bg-canvas px-4 py-3.5 text-sm">
-                  <p className="font-medium text-text-primary">
-                    {attention.nextActionLabel}
-                  </p>
-                  <p className="text-xs leading-relaxed text-text-secondary">
-                    {attention.reason} Supplier outreach, review, and reservation
-                    controls for this stage are not yet enabled.
-                  </p>
-                </div>
-              )}
-            </PanelContent>
-          </Panel>
+              </PanelHeader>
+              <PanelContent className="space-y-4">
+                {incident.status === "open" ||
+                incident.status === "sourcing" ||
+                isTerminal ||
+                data.sourcing.wave1 !== null ? (
+                  <SourcingCoordinationPanel
+                    incidentId={incident.id}
+                    incidentReference={incident.reference}
+                    incidentStatus={incident.status}
+                    componentName={incident.componentName}
+                    partNumber={incident.partNumber}
+                    quantity={incident.quantity}
+                    urgency={incident.urgency}
+                    generatedAtIso={generatedAtIso}
+                    sourcing={data.sourcing}
+                    defaultAcceleratedDemo={defaultAcceleratedDemo}
+                    onWorkspacePatch={onWorkspacePatch}
+                  />
+                ) : (
+                  <div className="space-y-2 rounded-lg border border-border bg-canvas px-4 py-3.5 text-sm">
+                    <p className="font-medium text-text-primary">
+                      {attention.nextActionLabel}
+                    </p>
+                    <p className="text-xs leading-relaxed text-text-secondary">
+                      {attention.reason} Supplier outreach, review, and reservation
+                      controls for this stage are not yet enabled.
+                    </p>
+                  </div>
+                )}
+              </PanelContent>
+            </Panel>
+          ) : null}
 
           {/* Offer Technical Review & Downtime-Aware Comparison (appears once offers exist) */}
           <OfferReviewComparisonPanel
@@ -350,6 +350,22 @@ export function IncidentWorkspaceView({
             canRequestReservation={data.sourcing.canRequestReservation ?? false}
             onWorkspacePatch={onWorkspacePatch}
           />
+
+          {!isTerminal &&
+          incident.status !== "reserved" &&
+          incident.status !== "fulfilment" &&
+          incident.status !== "received" ? (
+            <FulfilmentResolutionPanel
+              incident={incident}
+              reservations={data.sourcing.reservations ?? []}
+              fulfilmentDetails={data.sourcing.fulfilmentDetails}
+              operationalMetrics={data.operationalMetrics}
+              generatedAtIso={generatedAtIso}
+              canRecordFulfilment={data.sourcing.canRecordFulfilment ?? false}
+              canResolveIncident={data.sourcing.canResolveIncident ?? false}
+              onWorkspacePatch={onWorkspacePatch}
+            />
+          ) : null}
 
           {/* Genuine Activity Timeline */}
           <IncidentActivityTimeline

@@ -48,6 +48,9 @@ test.describe("Phase 04 authentication foundation", () => {
       `/api/reservations/${sampleId}/link`,
       `/api/reservations/${sampleId}/decision`,
       `/api/reservations/${sampleId}/cancel`,
+      `/api/reservations/${sampleId}/fulfilment`,
+      `/api/incidents/${sampleId}/resolve`,
+      `/api/incidents/${sampleId}/cancel`,
     ];
 
     for (const endpoint of protectedEndpoints) {
@@ -59,12 +62,14 @@ test.describe("Phase 04 authentication foundation", () => {
       });
     }
 
-    const inboxResponse = await request.get("/api/enquiries/inbox");
-    expect(inboxResponse.status()).toBe(401);
-    await expect(inboxResponse.json()).resolves.toEqual({
-      error: "Authentication required",
-      code: "UNAUTHENTICATED",
-    });
+    for (const getEndpoint of ["/api/enquiries/inbox", "/api/evidence"]) {
+      const getResponse = await request.get(getEndpoint);
+      expect(getResponse.status()).toBe(401);
+      await expect(getResponse.json()).resolves.toEqual({
+        error: "Authentication required",
+        code: "UNAUTHENTICATED",
+      });
+    }
   });
 
   test("unauthenticated registered reservation detail page redirects to /sign-in", async ({

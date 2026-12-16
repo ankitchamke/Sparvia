@@ -182,6 +182,11 @@ export function SupplierInboxClient({
                         ? "Decision needed"
                         : formatReservationStatusLabel(res.status)}
                     </StatusBadge>
+                    {res.isNetworkFulfilmentCompleted ? (
+                      <span className="inline-flex items-center rounded border border-teal/25 bg-teal-muted px-1.5 py-0.5 text-[11px] font-medium text-teal">
+                        Completed · Production restored
+                      </span>
+                    ) : null}
                     {res.urgency === "critical" && res.isActionable ? (
                       <span className="inline-flex items-center rounded border border-status-critical-fg/20 bg-status-critical-bg px-1.5 py-0.5 text-[11px] font-medium text-status-critical-fg">
                         Critical urgency
