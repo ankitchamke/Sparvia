@@ -43,9 +43,9 @@
 - **Branch:** `phase/07-review-and-reservations`
 - **Development Feature-Freeze Target:** Evening of 17 December 2026 (demonstration video & Devpost submission planned for 18 December 2026; 19 December 5 PM IST retained as emergency buffer).
 - **Task Sequence:**
-  1. **Task 07-01:** Human Technical Review and Downtime-Aware Offer Comparison (`POST /api/offers/[id]/review`, `offers:review`, `offers:compare`, requested-vs-offered specification check, conditional review notes, \(C = (P \times Q) + L + (H \times T / 60)\) integer paise comparison, dashboard suitability alignment, and post-review cascade evaluation).
-  2. **Task 07-02:** Transactional Reservations and Registered/Guest Supplier Decisions (`reservations:request`, `reservations_active_incident_uidx`, `reservation_decision` guest token fallback + registered supplier inbox parity, collection window constraints, and cascade hold handling).
-  3. **Task 07-03:** Reservation Lifecycle Integration and Verification.
+  1. **Task 07-01 — Human Technical Review and Downtime-Aware Offer Comparison:** Implemented and technically approved (`POST /api/offers/[id]/review`, `offers:review`, `offers:compare`, requested-vs-offered specification check, conditional review notes, \(C = (P \times Q) + L + (H \times T / 60)\) integer paise comparison, dashboard suitability alignment, and post-review cascade evaluation).
+  2. **Task 07-02 — Transactional Reservations and Registered/Guest Supplier Decisions:** Implemented (`POST /api/incidents/[id]/reservations`, `reservations:request`, `reservations:decide_assigned`, `reservations_active_incident_uidx`, `reservation_decision` tokens on `/guest/reservations/[token]` + registered supplier inbox parity on `/enquiries/reservations/[id]`, requester cancellation, offer-backed expiry & accepted-hold immunity, Living Cascade hold states, and `OfferReviewComparisonPanel` hold workflows).
+  3. **Task 07-03 — Reservation Lifecycle Integration and Verification:** Next bounded Phase 07 task (authenticated dual-account integration review and hardening before closing Phase 07).
 
 ## Phase 08 — Fulfilment, Receipt, Incident Closure & Historical Evidence Memory (Planned)
 

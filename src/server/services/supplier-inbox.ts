@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -10,12 +10,16 @@ import {
   enquiries,
   incidents,
   offers,
+  reservations,
   workspaces,
 } from "@/db/schema";
 import { formatCategoryLabel } from "@/lib/incidents";
+import type { ReservationStatus } from "@/lib/reservations";
 import {
   classifySupplierInboxEnquiry,
+  classifySupplierInboxReservation,
   compareSupplierInboxItems,
+  compareSupplierReservationItems,
   filterSupplierInboxItems,
   type SupplierEnquiryDetailViewDto,
   type SupplierInboxCounts,
@@ -23,6 +27,8 @@ import {
   type SupplierInboxItemDto,
   type SupplierInboxListResponseDto,
   type SupplierInboxSummaryDto,
+  type SupplierReservationInboxCounts,
+  type SupplierReservationInboxItemDto,
 } from "@/lib/supplier-inbox";
 import { AuthHttpError, NotFoundError } from "@/server/auth/errors";
 import { assertPermission } from "@/server/auth/permissions";
@@ -69,12 +75,39 @@ interface RawAssignedEnquiryRow {
   supplierBusinessName: string;
 }
 
+interface RawAssignedReservationRow {
+  reservationId: string;
+  status: ReservationStatus;
+  quantity: number;
+  agreedTotalPaise: number;
+  requestedAt: Date;
+  decisionDeadline: Date;
+  acceptedAt: Date | null;
+  collectionWindowStart: Date | null;
+  collectionWindowEnd: Date | null;
+  incidentReference: string;
+  incidentStatus: string;
+  incidentVersion: number;
+  componentName: string;
+  urgency: "normal" | "critical";
+  collectionPreference: "collection" | "delivery" | "either";
+  actualManufacturer: string;
+  actualPartNumber: string;
+  offerValidUntil: Date;
+  offerWithdrawnAt: Date | null;
+  requestingBusinessName: string;
+}
+
 function buildInboxSyncDigest(
   rows: readonly RawAssignedEnquiryRow[],
+  reservationRows: readonly RawAssignedReservationRow[],
   now: Date,
 ): string {
   const sorted = [...rows].sort((a, b) =>
     a.enquiryId.localeCompare(b.enquiryId),
+  );
+  const sortedReservations = [...reservationRows].sort((a, b) =>
+    a.reservationId.localeCompare(b.reservationId),
   );
   const hash = createHash("sha256");
 
@@ -91,6 +124,7 @@ function buildInboxSyncDigest(
 
     hash.update(
       [
+        "enq",
         row.enquiryId,
         row.enquiryStatus,
         classification.derivedStatus,
@@ -99,6 +133,36 @@ function buildInboxSyncDigest(
         row.expiresAt.toISOString(),
         row.incidentStatus,
         String(row.incidentVersion),
+      ].join("|"),
+    );
+    hash.update("\n");
+  }
+
+  for (const resRow of sortedReservations) {
+    const classification = classifySupplierInboxReservation(
+      {
+        status: resRow.status,
+        decisionDeadline: resRow.decisionDeadline,
+        offerValidUntil: resRow.offerValidUntil,
+        offerWithdrawnAt: resRow.offerWithdrawnAt,
+        incidentStatus: resRow.incidentStatus,
+      },
+      now,
+    );
+
+    hash.update(
+      [
+        "res",
+        resRow.reservationId,
+        resRow.status,
+        classification.derivedStatus,
+        classification.effectiveStatus,
+        resRow.decisionDeadline.toISOString(),
+        resRow.acceptedAt?.toISOString() ?? "",
+        resRow.offerValidUntil.toISOString(),
+        resRow.offerWithdrawnAt?.toISOString() ?? "",
+        resRow.incidentStatus,
+        String(resRow.incidentVersion),
       ].join("|"),
     );
     hash.update("\n");
@@ -174,12 +238,89 @@ async function queryAssignedEnquiryRows(
     );
 }
 
+async function queryAssignedReservationRows(
+  ctx: AuthorisedWorkspaceContext,
+  db: SparviaDatabase,
+): Promise<RawAssignedReservationRow[]> {
+  return db
+    .select({
+      reservationId: reservations.id,
+      status: reservations.status,
+      quantity: reservations.quantity,
+      agreedTotalPaise: reservations.agreedTotalPaise,
+      requestedAt: reservations.requestedAt,
+      decisionDeadline: reservations.decisionDeadline,
+      acceptedAt: reservations.acceptedAt,
+      collectionWindowStart: reservations.collectionWindowStart,
+      collectionWindowEnd: reservations.collectionWindowEnd,
+      incidentReference: incidents.reference,
+      incidentStatus: incidents.status,
+      incidentVersion: incidents.version,
+      componentName: incidents.componentName,
+      urgency: incidents.urgency,
+      collectionPreference: incidents.collectionPreference,
+      actualManufacturer: offers.actualManufacturer,
+      actualPartNumber: offers.actualPartNumber,
+      offerValidUntil: offers.validUntil,
+      offerWithdrawnAt: offers.withdrawnAt,
+      requestingBusinessName: requestingBusinesses.name,
+    })
+    .from(reservations)
+    .innerJoin(
+      workspaces,
+      and(
+        eq(reservations.workspaceId, workspaces.id),
+        isNull(workspaces.archivedAt),
+      ),
+    )
+    .innerJoin(
+      incidents,
+      and(
+        eq(reservations.workspaceId, incidents.workspaceId),
+        eq(reservations.incidentId, incidents.id),
+      ),
+    )
+    .innerJoin(
+      offers,
+      and(
+        eq(reservations.workspaceId, offers.workspaceId),
+        eq(reservations.incidentId, offers.incidentId),
+        eq(reservations.offerId, offers.id),
+      ),
+    )
+    .innerJoin(
+      requestingBusinesses,
+      and(
+        eq(incidents.workspaceId, requestingBusinesses.workspaceId),
+        eq(incidents.requestingBusinessId, requestingBusinesses.id),
+        eq(requestingBusinesses.active, true),
+      ),
+    )
+    .innerJoin(
+      supplierBusinesses,
+      and(
+        eq(offers.workspaceId, supplierBusinesses.workspaceId),
+        eq(offers.supplierBusinessId, supplierBusinesses.id),
+        eq(supplierBusinesses.active, true),
+      ),
+    )
+    .where(
+      and(
+        eq(reservations.workspaceId, ctx.workspaceId),
+        eq(offers.supplierBusinessId, ctx.businessId),
+        ne(incidents.requestingBusinessId, ctx.businessId),
+      ),
+    );
+}
+
 function buildInboxClassificationSummary(
   rows: readonly RawAssignedEnquiryRow[],
+  reservationRows: readonly RawAssignedReservationRow[],
   now: Date,
 ): {
   summary: SupplierInboxSummaryDto;
   allItems: SupplierInboxItemDto[];
+  allReservations: SupplierReservationInboxItemDto[];
 } {
   const counts: SupplierInboxCounts = {
     needsResponse: 0,
@@ -234,14 +375,70 @@ function buildInboxClassificationSummary(
 
   allItems.sort(compareSupplierInboxItems);
 
+  const reservationCounts: SupplierReservationInboxCounts = {
+    needsDecision: 0,
+    accepted: 0,
+    closed: 0,
+    all: reservationRows.length,
+  };
+
+  const allReservations: SupplierReservationInboxItemDto[] = reservationRows.map(
+    (resRow) => {
+      const classification = classifySupplierInboxReservation(
+        {
+          status: resRow.status,
+          decisionDeadline: resRow.decisionDeadline,
+          offerValidUntil: resRow.offerValidUntil,
+          offerWithdrawnAt: resRow.offerWithdrawnAt,
+          incidentStatus: resRow.incidentStatus,
+        },
+        now,
+      );
+
+      if (classification.derivedStatus === "needs_decision") {
+        reservationCounts.needsDecision += 1;
+      } else if (classification.derivedStatus === "accepted") {
+        reservationCounts.accepted += 1;
+      } else {
+        reservationCounts.closed += 1;
+      }
+
+      return {
+        reservationId: resRow.reservationId,
+        incidentReference: resRow.incidentReference,
+        requestingBusinessName: resRow.requestingBusinessName,
+        componentName: resRow.componentName,
+        actualManufacturer: resRow.actualManufacturer,
+        actualPartNumber: resRow.actualPartNumber,
+        quantity: resRow.quantity,
+        agreedTotalPaise: resRow.agreedTotalPaise,
+        urgency: resRow.urgency,
+        collectionPreference: resRow.collectionPreference,
+        status: classification.effectiveStatus,
+        derivedStatus: classification.derivedStatus,
+        isActionable: classification.isActionable,
+        requestedAt: resRow.requestedAt.toISOString(),
+        decisionDeadline: resRow.decisionDeadline.toISOString(),
+        acceptedAt: resRow.acceptedAt?.toISOString() ?? null,
+        collectionWindowStart:
+          resRow.collectionWindowStart?.toISOString() ?? null,
+        collectionWindowEnd: resRow.collectionWindowEnd?.toISOString() ?? null,
+      };
+    },
+  );
+
+  allReservations.sort(compareSupplierReservationItems);
+
   return {
     summary: {
-      actionableCount: counts.needsResponse,
+      actionableCount: counts.needsResponse + reservationCounts.needsDecision,
       counts,
-      syncDigest: buildInboxSyncDigest(rows, now),
+      reservationCounts,
+      syncDigest: buildInboxSyncDigest(rows, reservationRows, now),
       evaluatedAt: now.toISOString(),
     },
     allItems,
+    allReservations,
   };
 }
 
@@ -270,12 +467,13 @@ export async function getSupplierInboxSummary(
   assertPermission(ctx.role, "enquiries:view_assigned");
   const now = options.now ?? new Date();
   const rows = await queryAssignedEnquiryRows(ctx, db);
-  return buildInboxClassificationSummary(rows, now).summary;
+  const reservationRows = await queryAssignedReservationRows(ctx, db);
+  return buildInboxClassificationSummary(rows, reservationRows, now).summary;
 }
 
 /**
- * Returns assigned enquiries strictly scoped to the authenticated supplier's
- * business within the active workspace, ordered by operational urgency.
+ * Returns assigned enquiries and reservations strictly scoped to the
+ * authenticated supplier's business within the active workspace.
  */
 export async function getSupplierInboxData(
   ctx: AuthorisedWorkspaceContext,
@@ -286,11 +484,14 @@ export async function getSupplierInboxData(
   const now = options.now ?? new Date();
   const filter = options.filter ?? "needs_response";
   const rows = await queryAssignedEnquiryRows(ctx, db);
-  const { summary, allItems } = buildInboxClassificationSummary(rows, now);
+  const reservationRows = await queryAssignedReservationRows(ctx, db);
+  const { summary, allItems, allReservations } =
+    buildInboxClassificationSummary(rows, reservationRows, now);
 
   return {
     ...summary,
     items: filterSupplierInboxItems(allItems, filter),
+    reservations: allReservations,
   };
 }
 

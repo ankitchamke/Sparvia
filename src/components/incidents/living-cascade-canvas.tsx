@@ -45,6 +45,24 @@ function getNodeVisualPresentation(visualState: LivingCascadeNodeVisualState): {
   strokeOpacity: number;
 } {
   switch (visualState) {
+    case "reservation_accepted":
+      return {
+        cardClass:
+          "border-status-confirmed-fg/65 bg-surface shadow-[var(--sparvia-shadow-surface)] ring-1 ring-status-confirmed-fg/20",
+        badgeVariant: "confirmed",
+        strokeColor: "#17633c",
+        strokeWidth: 2.6,
+        strokeOpacity: 0.96,
+      };
+    case "reservation_pending":
+      return {
+        cardClass:
+          "border-signal-amber/80 bg-surface shadow-[var(--sparvia-shadow-surface)] ring-1 ring-signal-amber/25",
+        badgeVariant: "warning",
+        strokeColor: "#855400",
+        strokeWidth: 2.4,
+        strokeOpacity: 0.92,
+      };
     case "responded_exact":
       return {
         cardClass:
@@ -150,6 +168,10 @@ function getNodeVisualPresentation(visualState: LivingCascadeNodeVisualState): {
 function NodeStateIcon({ visualState }: { visualState: LivingCascadeNodeVisualState }) {
   const iconClass = "h-3.5 w-3.5 shrink-0";
   switch (visualState) {
+    case "reservation_accepted":
+      return <CheckCircle2 className={cn(iconClass, "text-status-confirmed-fg")} aria-hidden="true" />;
+    case "reservation_pending":
+      return <Clock className={cn(iconClass, "text-status-warning-fg")} aria-hidden="true" />;
     case "responded_exact":
       return <PackageCheck className={cn(iconClass, "text-signal-teal")} aria-hidden="true" />;
     case "responded_alternative":

@@ -343,9 +343,11 @@ export function IncidentWorkspaceView({
             incident={incident}
             wave1Enquiries={data.sourcing.wave1Enquiries}
             wave2Enquiries={data.sourcing.wave2Enquiries}
+            reservations={data.sourcing.reservations ?? []}
             generatedAtIso={generatedAtIso}
             canReviewOffers={data.sourcing.canReviewOffers ?? false}
             canCompareOffers={data.sourcing.canCompareOffers ?? false}
+            canRequestReservation={data.sourcing.canRequestReservation ?? false}
             onWorkspacePatch={onWorkspacePatch}
           />
 

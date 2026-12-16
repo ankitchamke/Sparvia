@@ -36,6 +36,7 @@ import {
   snapshotCascadeTransitions,
 } from "@/lib/living-cascade";
 import type { IncidentUrgency } from "@/lib/operations-dashboard";
+import { resolveEffectiveReservationStatus } from "@/lib/reservations";
 
 export interface SourcingCoordinationPanelProps {
   incidentId: string;
@@ -106,7 +107,8 @@ export function SourcingCoordinationPanel({
         e.status === "prepared" ||
         e.status === "awaiting_response" ||
         (e.submittedOffer !== null && e.submittedOffer.withdrawnAt === null),
-    );
+    ) ||
+    (sourcing.reservations ?? []).some((r) => r.status === "pending");
 
   useEffect(() => {
     if (!isClient || !hasPendingExpiringEnquiries) return;
@@ -187,6 +189,11 @@ export function SourcingCoordinationPanel({
   });
 
   const defaultSelectedSupplierId =
+    networkModel.allNodes.find(
+      (n) =>
+        n.visualState === "reservation_accepted" ||
+        n.visualState === "reservation_pending",
+    )?.supplierBusinessId ??
     networkModel.allNodes.find((n) => n.visualState === "supplier_engaged")
       ?.supplierBusinessId ??
     networkModel.allNodes.find(
@@ -206,6 +213,32 @@ export function SourcingCoordinationPanel({
       (n) => n.supplierBusinessId === defaultSelectedSupplierId,
     ) ??
     null;
+
+  const selectedSupplierReservation = selectedSupplierNode
+    ? (() => {
+        const matches = (sourcing.reservations ?? []).filter(
+          (r) => r.supplierBusinessId === selectedSupplierNode.supplierBusinessId,
+        );
+        if (matches.length === 0) return null;
+        return (
+          matches.find((r) => {
+            const eff = resolveEffectiveReservationStatus({
+              status: r.status,
+              decisionDeadline: r.decisionDeadline,
+              offerValidUntil: r.offerValidUntil,
+              offerWithdrawnAt: r.offerWithdrawnAt,
+              now: effectiveNow,
+            });
+            return (
+              eff === "accepted" ||
+              eff === "dispatched" ||
+              eff === "received" ||
+              eff === "pending"
+            );
+          }) ?? matches[0]
+        );
+      })()
+    : null;
 
   async function handleDiscover() {
     if (discoverPending || dispatchPending) return;
@@ -859,6 +892,7 @@ export function SourcingCoordinationPanel({
           allNodes={networkModel.allNodes}
           effectiveNow={effectiveNow}
           canDiscoverDispatch={sourcing.canDiscoverDispatch}
+          reservation={selectedSupplierReservation}
           inMemoryLink={
             selectedSupplierNode.enquiry
               ? issuedLinksByEnquiryId[selectedSupplierNode.enquiry.id]

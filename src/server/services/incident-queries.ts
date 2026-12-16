@@ -46,9 +46,11 @@ import {
   TIMELINE_EXPANDED_PAGE_SIZE,
   type WorkspaceCascadeCandidateItem,
   type WorkspaceEnquiryItem,
+  type WorkspaceReservationItem,
   type WorkspaceSubmittedOfferSummary,
   type WorkspaceWaveItem,
 } from "@/lib/incident-workspace";
+import { resolveEffectiveReservationStatus } from "@/lib/reservations";
 import {
   classifyIncidentAttention,
   formatIncidentEventDescription,
@@ -461,6 +463,10 @@ export async function getIncidentWorkspaceData(
   );
   const canReviewOffers = hasPermission(ctx.role, "offers:review");
   const canCompareOffers = hasPermission(ctx.role, "offers:compare");
+  const canRequestReservation = hasPermission(
+    ctx.role,
+    "reservations:request",
+  );
   const canUseAcceleratedDemoTiming =
     canDiscoverDispatch && canAccessDemoControls(ctx.clerkUserId, ctx);
 
@@ -497,22 +503,142 @@ export async function getIncidentWorkspaceData(
       ),
     );
 
-  const activeReservationRows = await db
-    .select({ id: reservations.id })
+  const reservationRows = await db
+    .select({
+      id: reservations.id,
+      offerId: reservations.offerId,
+      status: reservations.status,
+      quantity: reservations.quantity,
+      agreedTotalPaise: reservations.agreedTotalPaise,
+      requestedAt: reservations.requestedAt,
+      decisionDeadline: reservations.decisionDeadline,
+      acceptedAt: reservations.acceptedAt,
+      collectionWindowStart: reservations.collectionWindowStart,
+      collectionWindowEnd: reservations.collectionWindowEnd,
+      dispatchedAt: reservations.dispatchedAt,
+      receivedAt: reservations.receivedAt,
+      cancelledAt: reservations.cancelledAt,
+      notes: reservations.notes,
+      supplierBusinessId: offers.supplierBusinessId,
+      supplierName: businesses.name,
+      actualManufacturer: offers.actualManufacturer,
+      actualPartNumber: offers.actualPartNumber,
+      matchType: offers.matchType,
+      unitPricePaise: offers.unitPricePaise,
+      transportCostPaise: offers.transportCostPaise,
+      etaMinutes: offers.etaMinutes,
+      offerValidUntil: offers.validUntil,
+      offerWithdrawnAt: offers.withdrawnAt,
+    })
     .from(reservations)
+    .innerJoin(
+      offers,
+      and(
+        eq(reservations.workspaceId, offers.workspaceId),
+        eq(reservations.incidentId, offers.incidentId),
+        eq(reservations.offerId, offers.id),
+      ),
+    )
+    .innerJoin(
+      businesses,
+      and(
+        eq(offers.workspaceId, businesses.workspaceId),
+        eq(offers.supplierBusinessId, businesses.id),
+      ),
+    )
     .where(
       and(
         eq(reservations.workspaceId, ctx.workspaceId),
         eq(reservations.incidentId, incident.id),
-        inArray(reservations.status, [
-          "pending",
-          "accepted",
-          "dispatched",
-          "received",
-        ]),
       ),
     )
-    .limit(1);
+    .orderBy(desc(reservations.requestedAt), desc(reservations.id));
+
+  const resTokenAggById = new Map<
+    string,
+    { activeCount: number; activeExpiresAt: Date | null }
+  >();
+  if (reservationRows.length > 0) {
+    const resIds = reservationRows.map((r) => r.id);
+    const resTokenRows = await db
+      .select({
+        reservationId: guestTokens.reservationId,
+        activeCount: sql<number>`count(*) filter (where ${guestTokens.purpose} = 'reservation_decision' and ${guestTokens.revokedAt} is null and ${guestTokens.usedAt} is null and ${guestTokens.expiresAt} > ${nowIso}::timestamptz)::int`,
+        activeExpiresAt: sql<Date | null>`max(${guestTokens.expiresAt}) filter (where ${guestTokens.purpose} = 'reservation_decision' and ${guestTokens.revokedAt} is null and ${guestTokens.usedAt} is null and ${guestTokens.expiresAt} > ${nowIso}::timestamptz)`,
+      })
+      .from(guestTokens)
+      .where(
+        and(
+          eq(guestTokens.workspaceId, ctx.workspaceId),
+          inArray(guestTokens.reservationId, resIds),
+        ),
+      )
+      .groupBy(guestTokens.reservationId);
+
+    for (const agg of resTokenRows) {
+      if (agg.reservationId) {
+        resTokenAggById.set(agg.reservationId, {
+          activeCount: agg.activeCount ?? 0,
+          activeExpiresAt: agg.activeExpiresAt
+            ? new Date(agg.activeExpiresAt)
+            : null,
+        });
+      }
+    }
+  }
+
+  const mappedReservations: WorkspaceReservationItem[] = reservationRows.map(
+    (r) => {
+      const tokenAgg = resTokenAggById.get(r.id);
+      const effectiveStatus = resolveEffectiveReservationStatus({
+        status: r.status,
+        decisionDeadline: r.decisionDeadline,
+        offerValidUntil: r.offerValidUntil,
+        offerWithdrawnAt: r.offerWithdrawnAt,
+        now,
+      });
+      return {
+        id: r.id,
+        offerId: r.offerId,
+        supplierBusinessId: r.supplierBusinessId,
+        supplierName: r.supplierName,
+        actualManufacturer: r.actualManufacturer,
+        actualPartNumber: r.actualPartNumber,
+        matchType: r.matchType,
+        quantity: r.quantity,
+        agreedTotalPaise: r.agreedTotalPaise,
+        unitPricePaise: r.unitPricePaise,
+        transportCostPaise: r.transportCostPaise,
+        etaMinutes: r.etaMinutes,
+        status: r.status,
+        requestedAt: r.requestedAt,
+        decisionDeadline: r.decisionDeadline,
+        acceptedAt: r.acceptedAt,
+        collectionWindowStart: r.collectionWindowStart,
+        collectionWindowEnd: r.collectionWindowEnd,
+        dispatchedAt: r.dispatchedAt,
+        receivedAt: r.receivedAt,
+        cancelledAt: r.cancelledAt,
+        offerValidUntil: r.offerValidUntil,
+        offerWithdrawnAt: r.offerWithdrawnAt,
+        notes: r.notes ?? null,
+        isRegisteredSupplier: registeredSupplierIds.has(r.supplierBusinessId),
+        activeDecisionTokenCount: tokenAgg?.activeCount ?? 0,
+        activeDecisionTokenExpiresAt: tokenAgg?.activeExpiresAt ?? null,
+        canIssueDecisionLink:
+          canRequestReservation &&
+          incident.status === "reservation_pending" &&
+          effectiveStatus === "pending",
+        canCancel:
+          canRequestReservation &&
+          (r.status === "pending" || r.status === "accepted"),
+      };
+    },
+  );
+
+  const activeReservationRows = reservationRows.filter((r) =>
+    ["pending", "accepted", "dispatched", "received"].includes(r.status),
+  );
 
   hasSuitableFreshApprovedOffer = allIncidentOffers.some((offer) =>
     isOfferSuitableFreshApproved({
@@ -811,12 +937,14 @@ export async function getIncidentWorkspaceData(
       canDiscoverDispatch,
       canReviewOffers,
       canCompareOffers,
+      canRequestReservation,
       canUseAcceleratedDemoTiming,
       candidates,
       wave1,
       wave2,
       wave1Enquiries,
       wave2Enquiries,
+      reservations: mappedReservations,
       actions,
       staleWave1Candidates,
       overallSourcingEndsAt,
@@ -851,8 +979,8 @@ export async function getIncidentSourcingSyncDigest(
       wavesSig: sql<string>`coalesce((select string_agg(cw.wave_number::text || ':' || cw.status::text, ',' order by cw.wave_number) from "cascade_waves" cw where cw."workspace_id" = "incidents"."workspace_id" and cw."incident_id" = "incidents"."id"), '')`,
       enquiriesSig: sql<string>`coalesce((select string_agg(e.id::text || ':' || e.status::text || ':' || coalesce(e.shared_at::text, '0') || ':' || coalesce(e.opened_at::text, '0') || ':' || coalesce(e.responded_at::text, '0') || ':' || coalesce(e.response_kind::text, '0') || ':' || case when e.expires_at > ${nowIso}::timestamptz then '1' else '0' end, '|' order by e.id) from "enquiries" e where e."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '')`,
       offersSig: sql<string>`coalesce((select string_agg(o.id::text || ':' || o.review_status::text || ':' || coalesce(o.reviewed_at::text, '0') || ':' || coalesce(o.withdrawn_at::text, '0') || ':' || case when o.valid_until > ${nowIso}::timestamptz then '1' else '0' end || ':' || case when (${nowIso}::timestamptz + (o.eta_minutes * interval '1 minute')) <= "incidents"."required_by" then '1' else '0' end, '|' order by o.id) from "offers" o where o."workspace_id" = "incidents"."workspace_id" and o."incident_id" = "incidents"."id"), '')`,
-      reservationsSig: sql<string>`coalesce((select string_agg(r.id::text || ':' || r.status::text, '|' order by r.id) from "reservations" r where r."workspace_id" = "incidents"."workspace_id" and r."incident_id" = "incidents"."id"), '')`,
-      tokensSig: sql<string>`coalesce((select count(*) filter (where gt."purpose" = 'enquiry_response' and gt."revoked_at" is null and gt."used_at" is null and gt."expires_at" > ${nowIso}::timestamptz)::text || ':' || count(*) filter (where gt."purpose" = 'enquiry_response' and gt."revoked_at" is not null)::text || ':' || coalesce(max(gt."created_at")::text, '0') from "guest_tokens" gt inner join "enquiries" e on e."workspace_id" = gt."workspace_id" and e."id" = gt."enquiry_id" where gt."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '0:0:0')`,
+      reservationsSig: sql<string>`coalesce((select string_agg(r.id::text || ':' || r.status::text || ':' || r.decision_deadline::text || ':' || case when r.decision_deadline > ${nowIso}::timestamptz then '1' else '0' end || ':' || coalesce(r.accepted_at::text, '0') || ':' || coalesce(r.cancelled_at::text, '0') || ':' || coalesce(r.collection_window_start::text, '0') || ':' || coalesce(r.collection_window_end::text, '0'), '|' order by r.id) from "reservations" r where r."workspace_id" = "incidents"."workspace_id" and r."incident_id" = "incidents"."id"), '')`,
+      tokensSig: sql<string>`coalesce((select count(*) filter (where gt."purpose" = 'enquiry_response' and gt."revoked_at" is null and gt."used_at" is null and gt."expires_at" > ${nowIso}::timestamptz)::text || ':' || count(*) filter (where gt."purpose" = 'enquiry_response' and gt."revoked_at" is not null)::text || ':' || coalesce(max(gt."created_at") filter (where gt."purpose" = 'enquiry_response')::text, '0') from "guest_tokens" gt inner join "enquiries" e on e."workspace_id" = gt."workspace_id" and e."id" = gt."enquiry_id" where gt."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '0:0:0') || '|' || coalesce((select count(*) filter (where gt."purpose" = 'reservation_decision' and gt."revoked_at" is null and gt."used_at" is null and gt."expires_at" > ${nowIso}::timestamptz)::text || ':' || count(*) filter (where gt."purpose" = 'reservation_decision' and gt."revoked_at" is not null)::text || ':' || coalesce(max(gt."created_at") filter (where gt."purpose" = 'reservation_decision')::text, '0') from "guest_tokens" gt inner join "reservations" r on r."workspace_id" = gt."workspace_id" and r."id" = gt."reservation_id" where gt."workspace_id" = "incidents"."workspace_id" and r."incident_id" = "incidents"."id"), '0:0:0')`,
       eventsCount: sql<number>`(select count(*)::int from "incident_events" ie where ie."workspace_id" = "incidents"."workspace_id" and ie."incident_id" = "incidents"."id")`,
     })
     .from(incidents)

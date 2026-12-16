@@ -26,11 +26,11 @@ export function IncomingEnquiriesCallout({
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-text-primary">
             {count === 1
-              ? "1 incoming spare-part enquiry awaits your response"
-              : `${count} incoming spare-part enquiries await your response`}
+              ? "1 incoming request or hold awaits your action"
+              : `${count} incoming requests and holds await your action`}
           </p>
           <p className="text-xs text-text-secondary">
-            Review component requirements and confirm stock availability directly
+            Review availability enquiries or accept reservation holds directly
             from your workspace inbox.
           </p>
         </div>

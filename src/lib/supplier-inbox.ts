@@ -2,6 +2,7 @@ import type {
   GuestEnquiryActiveDto,
   GuestResponseSubmittedReceiptDto,
 } from "@/lib/guest-responses";
+import type { ReservationStatus } from "@/lib/reservations";
 
 export type SupplierCollectionPreference = "collection" | "delivery" | "either";
 
@@ -56,15 +57,45 @@ export interface SupplierInboxItemDto {
   expiresAt: string;
 }
 
+export interface SupplierReservationInboxItemDto {
+  reservationId: string;
+  incidentReference: string;
+  requestingBusinessName: string;
+  componentName: string;
+  actualManufacturer: string;
+  actualPartNumber: string;
+  quantity: number;
+  agreedTotalPaise: number;
+  urgency: "normal" | "critical";
+  collectionPreference: SupplierCollectionPreference;
+  status: ReservationStatus;
+  derivedStatus: "needs_decision" | "accepted" | "closed";
+  isActionable: boolean;
+  requestedAt: string;
+  decisionDeadline: string;
+  acceptedAt: string | null;
+  collectionWindowStart: string | null;
+  collectionWindowEnd: string | null;
+}
+
+export interface SupplierReservationInboxCounts {
+  needsDecision: number;
+  accepted: number;
+  closed: number;
+  all: number;
+}
+
 export interface SupplierInboxSummaryDto {
   actionableCount: number;
   counts: SupplierInboxCounts;
+  reservationCounts?: SupplierReservationInboxCounts;
   syncDigest: string;
   evaluatedAt: string;
 }
 
 export interface SupplierInboxListResponseDto extends SupplierInboxSummaryDto {
   items: SupplierInboxItemDto[];
+  reservations?: SupplierReservationInboxItemDto[];
 }
 
 export interface SupplierEnquirySummaryMeta {
@@ -281,4 +312,93 @@ export function getSupplierInboxStatusLabel(
     case "closed":
       return "Closed";
   }
+}
+
+export function classifySupplierInboxReservation(
+  input: {
+    status: ReservationStatus;
+    decisionDeadline: Date | string;
+    offerValidUntil: Date | string;
+    offerWithdrawnAt: Date | string | null;
+    incidentStatus: string;
+  },
+  now: Date = new Date(),
+): {
+  derivedStatus: "needs_decision" | "accepted" | "closed";
+  isActionable: boolean;
+  effectiveStatus: ReservationStatus;
+} {
+  if (
+    input.status === "accepted" ||
+    input.status === "dispatched" ||
+    input.status === "received"
+  ) {
+    return {
+      derivedStatus: "accepted",
+      isActionable: false,
+      effectiveStatus: input.status,
+    };
+  }
+
+  if (input.status !== "pending") {
+    return {
+      derivedStatus: "closed",
+      isActionable: false,
+      effectiveStatus: input.status,
+    };
+  }
+
+  const nowMs = now.getTime();
+  const decisionMs =
+    input.decisionDeadline instanceof Date
+      ? input.decisionDeadline.getTime()
+      : new Date(input.decisionDeadline).getTime();
+  const offerValidMs =
+    input.offerValidUntil instanceof Date
+      ? input.offerValidUntil.getTime()
+      : new Date(input.offerValidUntil).getTime();
+
+  const expiredByClock =
+    input.offerWithdrawnAt !== null ||
+    decisionMs <= nowMs ||
+    offerValidMs <= nowMs;
+
+  if (
+    expiredByClock ||
+    (input.incidentStatus !== "reservation_pending" &&
+      input.incidentStatus !== "review" &&
+      input.incidentStatus !== "sourcing")
+  ) {
+    return {
+      derivedStatus: "closed",
+      isActionable: false,
+      effectiveStatus: expiredByClock ? "expired" : input.status,
+    };
+  }
+
+  return {
+    derivedStatus: "needs_decision",
+    isActionable: true,
+    effectiveStatus: "pending",
+  };
+}
+
+export function compareSupplierReservationItems(
+  a: SupplierReservationInboxItemDto,
+  b: SupplierReservationInboxItemDto,
+): number {
+  const rank = (s: SupplierReservationInboxItemDto["derivedStatus"]) =>
+    s === "needs_decision" ? 0 : s === "accepted" ? 1 : 2;
+  const rDiff = rank(a.derivedStatus) - rank(b.derivedStatus);
+  if (rDiff !== 0) return rDiff;
+
+  if (a.derivedStatus === "needs_decision") {
+    const deadlineDiff =
+      Date.parse(a.decisionDeadline) - Date.parse(b.decisionDeadline);
+    if (deadlineDiff !== 0) return deadlineDiff;
+  }
+
+  const reqDiff = Date.parse(b.requestedAt) - Date.parse(a.requestedAt);
+  if (reqDiff !== 0) return reqDiff;
+  return a.reservationId.localeCompare(b.reservationId);
 }

@@ -9,7 +9,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/cn";
-import { formatCollectionPreferenceLabel } from "@/lib/incidents";
+import { formatCollectionPreferenceLabel, formatPaiseAsInr } from "@/lib/incidents";
+import { formatReservationStatusLabel } from "@/lib/reservations";
 import {
   getSupplierInboxStatusLabel,
   type SupplierInboxFilter,
@@ -142,6 +143,100 @@ export function SupplierInboxClient({
         >
           {lastError}
         </div>
+      ) : null}
+
+      {(data.reservations?.length ?? 0) > 0 ? (
+        <section
+          aria-label="Reservation holds requiring decision"
+          className="space-y-2.5"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold tracking-wide text-text-secondary">
+              Reservation holds ({data.reservations?.length ?? 0})
+            </h2>
+          </div>
+          <ul
+            aria-label="Assigned reservation holds list"
+            className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface"
+          >
+            {(data.reservations ?? []).map((res) => (
+              <li
+                key={res.reservationId}
+                className="flex flex-col gap-3 px-4 py-4 transition-colors duration-150 hover:bg-canvas/40 sm:px-5 lg:flex-row lg:items-center lg:justify-between"
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-medium text-text-primary">
+                      {res.incidentReference}
+                    </span>
+                    <StatusBadge
+                      variant={
+                        res.derivedStatus === "needs_decision"
+                          ? "warning"
+                          : res.derivedStatus === "accepted"
+                            ? "confirmed"
+                            : "neutral"
+                      }
+                    >
+                      {res.isActionable
+                        ? "Decision needed"
+                        : formatReservationStatusLabel(res.status)}
+                    </StatusBadge>
+                    {res.urgency === "critical" && res.isActionable ? (
+                      <span className="inline-flex items-center rounded border border-status-critical-fg/20 bg-status-critical-bg px-1.5 py-0.5 text-[11px] font-medium text-status-critical-fg">
+                        Critical urgency
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                    <h3 className="text-sm font-semibold text-text-primary">
+                      {res.componentName}
+                    </h3>
+                    <span className="font-mono text-xs text-text-secondary">
+                      {res.actualManufacturer} · {res.actualPartNumber}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-secondary">
+                    <span>
+                      From{" "}
+                      <strong className="font-medium text-text-primary">
+                        {res.requestingBusinessName}
+                      </strong>
+                    </span>
+                    <span className="font-mono">
+                      Qty {res.quantity} · {formatPaiseAsInr(res.agreedTotalPaise)}
+                    </span>
+                    <span>
+                      {formatCollectionPreferenceLabel(res.collectionPreference)}
+                    </span>
+                    <span>
+                      {res.isActionable ? "Respond by " : "Deadline "}
+                      <LocalDateTime
+                        iso={res.decisionDeadline}
+                        className="font-mono text-text-primary"
+                      />
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center justify-end">
+                  <Link
+                    href={`/enquiries/reservations/${res.reservationId}`}
+                    className={buttonVariants({
+                      variant: res.isActionable ? "primary" : "secondary",
+                      size: "sm",
+                    })}
+                  >
+                    {res.isActionable ? "Review hold" : "View hold"}
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       <div

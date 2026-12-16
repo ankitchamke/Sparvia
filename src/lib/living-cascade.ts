@@ -1,3 +1,7 @@
+import {
+  formatReservationStatusLabel,
+  resolveEffectiveReservationStatus,
+} from "@/lib/reservations";
 import type { BusinessType } from "@/lib/business-network";
 import { resolveEffectiveEnquiryStatus } from "@/lib/demo-controls";
 import type {
@@ -16,6 +20,8 @@ export type LivingCascadeNodeVisualState =
   | "responded_exact"
   | "responded_alternative"
   | "responded_unavailable"
+  | "reservation_pending"
+  | "reservation_accepted"
   | "expired"
   | "inactive_stale";
 
@@ -289,6 +295,33 @@ export function buildLivingCascadeModel({
   }
 
   const wave2Active = sourcing.wave2 !== null;
+  const reservationBySupplierId = new Map<
+    string,
+    NonNullable<IncidentSourcingState["reservations"]>[number]
+  >();
+  let hasBlockingHold = false;
+
+  for (const res of sourcing.reservations ?? []) {
+    const eff = resolveEffectiveReservationStatus({
+      status: res.status,
+      decisionDeadline: res.decisionDeadline,
+      offerValidUntil: res.offerValidUntil,
+      offerWithdrawnAt: res.offerWithdrawnAt,
+      now,
+    });
+    if (eff === "pending" || eff === "accepted" || eff === "dispatched") {
+      hasBlockingHold = true;
+    }
+    const existing = reservationBySupplierId.get(res.supplierBusinessId);
+    const isHigherPriority =
+      !existing ||
+      ((eff === "pending" || eff === "accepted" || eff === "dispatched") &&
+        existing.status !== "accepted" &&
+        existing.status !== "pending");
+    if (isHigherPriority) {
+      reservationBySupplierId.set(res.supplierBusinessId, res);
+    }
+  }
 
   function toNodeModel(
     candidate: WorkspaceCascadeCandidateItem,
@@ -298,6 +331,17 @@ export function buildLivingCascadeModel({
     const isRegisteredSupplier = Boolean(
       candidate.isRegisteredSupplier ?? enquiry?.isRegisteredSupplier,
     );
+    const supplierRes =
+      reservationBySupplierId.get(candidate.supplierBusinessId) ?? null;
+    const effectiveResStatus = supplierRes
+      ? resolveEffectiveReservationStatus({
+          status: supplierRes.status,
+          decisionDeadline: supplierRes.decisionDeadline,
+          offerValidUntil: supplierRes.offerValidUntil,
+          offerWithdrawnAt: supplierRes.offerWithdrawnAt,
+          now,
+        })
+      : null;
 
     if (!enquiry) {
       const stale = !candidate.isActiveSupplier;
@@ -347,6 +391,59 @@ export function buildLivingCascadeModel({
 
     if (effectiveStatus === "responded") {
       if (
+        supplierRes &&
+        (effectiveResStatus === "accepted" ||
+          effectiveResStatus === "dispatched" ||
+          effectiveResStatus === "received")
+      ) {
+        return {
+          supplierBusinessId: candidate.supplierBusinessId,
+          supplierName: candidate.supplierName,
+          businessType: candidate.businessType,
+          industrialArea: candidate.industrialArea,
+          city: candidate.city,
+          rank: candidate.rank,
+          assignedWave,
+          score: candidate.score,
+          routingReasons: candidate.routingReasons,
+          isActiveSupplier: candidate.isActiveSupplier,
+          isRegisteredSupplier,
+          candidate,
+          enquiry,
+          effectiveEnquiryStatus: effectiveStatus,
+          visualState: "reservation_accepted",
+          statusLabel: "Reservation accepted",
+          secondaryHint: `${supplierRes.quantity} req · Hold confirmed`,
+          isWave1StillValidDuringWave2: false,
+          isAwaitingPulse: false,
+        };
+      }
+
+      if (supplierRes && effectiveResStatus === "pending") {
+        return {
+          supplierBusinessId: candidate.supplierBusinessId,
+          supplierName: candidate.supplierName,
+          businessType: candidate.businessType,
+          industrialArea: candidate.industrialArea,
+          city: candidate.city,
+          rank: candidate.rank,
+          assignedWave,
+          score: candidate.score,
+          routingReasons: candidate.routingReasons,
+          isActiveSupplier: candidate.isActiveSupplier,
+          isRegisteredSupplier,
+          candidate,
+          enquiry,
+          effectiveEnquiryStatus: effectiveStatus,
+          visualState: "reservation_pending",
+          statusLabel: "Hold requested",
+          secondaryHint: "Awaiting supplier decision",
+          isWave1StillValidDuringWave2: false,
+          isAwaitingPulse: false,
+        };
+      }
+
+      if (
         enquiry.responseKind === "exact" ||
         enquiry.responseKind === "alternative"
       ) {
@@ -355,6 +452,13 @@ export function buildLivingCascadeModel({
           offer: enquiry.submittedOffer,
           now,
         });
+        const priorHoldSuffix =
+          supplierRes &&
+          (effectiveResStatus === "declined" ||
+            effectiveResStatus === "expired" ||
+            effectiveResStatus === "cancelled")
+            ? ` · ${formatReservationStatusLabel(effectiveResStatus)}`
+            : "";
         return {
           supplierBusinessId: candidate.supplierBusinessId,
           supplierName: candidate.supplierName,
@@ -375,7 +479,7 @@ export function buildLivingCascadeModel({
               ? "responded_exact"
               : "responded_alternative",
           statusLabel: offerSummary.statusLabel,
-          secondaryHint: offerSummary.secondaryHint,
+          secondaryHint: `${offerSummary.secondaryHint}${priorHoldSuffix}`,
           isWave1StillValidDuringWave2: false,
           isAwaitingPulse: false,
         };
@@ -454,7 +558,7 @@ export function buildLivingCascadeModel({
           ? "Wave 1 enquiry still valid"
           : "Supplier actively reviewing",
         isWave1StillValidDuringWave2,
-        isAwaitingPulse: true,
+        isAwaitingPulse: !hasBlockingHold,
       };
     }
 
@@ -484,7 +588,7 @@ export function buildLivingCascadeModel({
             ? "Wave 1 link still valid"
             : "Shared manually",
         isWave1StillValidDuringWave2,
-        isAwaitingPulse: true,
+        isAwaitingPulse: !hasBlockingHold,
       };
     }
 

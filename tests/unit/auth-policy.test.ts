@@ -100,6 +100,7 @@ describe("Reconciled RBAC permission matrix", () => {
     "offers:review",
     "offers:compare",
     "reservations:request",
+    "reservations:decide_assigned",
     "fulfilment:record_receipt",
     "incidents:resolve",
   ] as const;

@@ -250,6 +250,10 @@ export async function getDemoControlsSnapshot(
   if (isTerminal) {
     sourcingStageLabel =
       latestIncident.status === "resolved" ? "Resolved" : "Cancelled";
+  } else if (latestIncident.status === "reserved") {
+    sourcingStageLabel = "Reservation accepted — ready for Phase 08 fulfilment";
+  } else if (latestIncident.status === "reservation_pending") {
+    sourcingStageLabel = "Reservation hold awaiting supplier decision";
   } else if (hasExpiredEnquiriesWithoutLiveOutreach) {
     sourcingStageLabel = "Enquiries expired";
   } else if (respondedCount > 0 && awaitingResponseCount === 0 && preparedCount === 0) {

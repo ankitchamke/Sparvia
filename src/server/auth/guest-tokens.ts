@@ -105,3 +105,20 @@ export function computeEnquiryTokenExpiry(
 
   return new Date(effectiveMs);
 }
+
+/**
+ * Computes the effective expiry for a `reservation_decision` guest token.
+ * Strictly capped at `reservationDecisionDeadline` without substituting
+ * `enquiryExpiresAt` or silently extending supplier offer validity.
+ */
+export function computeReservationTokenExpiry(
+  now: Date,
+  decisionDeadline: Date,
+): Date | null {
+  const nowMs = now.getTime();
+  const deadlineMs = decisionDeadline.getTime();
+  if (Number.isNaN(nowMs) || Number.isNaN(deadlineMs)) {
+    return null;
+  }
+  return deadlineMs > nowMs ? new Date(deadlineMs) : null;
+}

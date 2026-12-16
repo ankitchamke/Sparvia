@@ -21,7 +21,8 @@ function getNextOfferEvaluationBoundaryMs(
 ): number | null {
   if (
     data.incident.status !== "sourcing" &&
-    data.incident.status !== "review"
+    data.incident.status !== "review" &&
+    data.incident.status !== "reservation_pending"
   ) {
     return null;
   }
@@ -45,6 +46,13 @@ function getNextOfferEvaluationBoundaryMs(
     consider(offer.validUntil.getTime());
     if (offer.reviewStatus === "approved") {
       consider(requiredByMs - offer.etaMinutes * 60_000);
+    }
+  }
+
+  for (const res of data.sourcing.reservations ?? []) {
+    if (res.status === "pending") {
+      consider(res.decisionDeadline.getTime());
+      consider(res.offerValidUntil.getTime());
     }
   }
 
