@@ -12,6 +12,7 @@ import type {
   IncidentStatus,
   IncidentUrgency,
 } from "@/lib/operations-dashboard";
+import type { ReservationStatus } from "@/lib/reservations";
 
 export const WORKFLOW_STAGE_DEFINITIONS = [
   { id: "open", label: "Open" },
@@ -531,6 +532,7 @@ export interface WorkspaceSubmittedOfferSummary {
   matchType: "exact" | "alternative";
   actualManufacturer: string;
   actualPartNumber: string;
+  technicalSpecs: TechnicalSpecs;
   quantityConfirmed: number;
   unitPricePaise: number;
   transportCostPaise: number;
@@ -540,6 +542,8 @@ export interface WorkspaceSubmittedOfferSummary {
   confirmedAt: Date;
   validUntil: Date;
   reviewStatus: "pending" | "approved" | "rejected";
+  reviewedAt: Date | null;
+  reviewNotes: string | null;
   withdrawnAt: Date | null;
 }
 
@@ -573,14 +577,50 @@ export interface WorkspaceEnquiryItem {
   canMarkShared: boolean;
 }
 
+export interface WorkspaceReservationItem {
+  id: string;
+  offerId: string;
+  supplierBusinessId: string;
+  supplierName: string;
+  actualManufacturer: string;
+  actualPartNumber: string;
+  matchType: "exact" | "alternative";
+  quantity: number;
+  agreedTotalPaise: number;
+  unitPricePaise: number;
+  transportCostPaise: number;
+  etaMinutes: number;
+  status: ReservationStatus;
+  requestedAt: Date;
+  decisionDeadline: Date;
+  acceptedAt: Date | null;
+  collectionWindowStart: Date | null;
+  collectionWindowEnd: Date | null;
+  dispatchedAt: Date | null;
+  receivedAt: Date | null;
+  cancelledAt: Date | null;
+  offerValidUntil: Date;
+  offerWithdrawnAt: Date | null;
+  notes: string | null;
+  isRegisteredSupplier: boolean;
+  activeDecisionTokenCount: number;
+  activeDecisionTokenExpiresAt: Date | null;
+  canIssueDecisionLink: boolean;
+  canCancel: boolean;
+}
+
 export interface IncidentSourcingState {
   canDiscoverDispatch: boolean;
+  canReviewOffers?: boolean;
+  canCompareOffers?: boolean;
+  canRequestReservation?: boolean;
   canUseAcceleratedDemoTiming: boolean;
   candidates: WorkspaceCascadeCandidateItem[];
   wave1: WorkspaceWaveItem | null;
   wave2: WorkspaceWaveItem | null;
   wave1Enquiries: WorkspaceEnquiryItem[];
   wave2Enquiries: WorkspaceEnquiryItem[];
+  reservations?: WorkspaceReservationItem[];
   actions: WorkspaceCascadeActions;
   staleWave1Candidates: boolean;
   overallSourcingEndsAt: Date | null;
@@ -597,6 +637,7 @@ export interface SerializedSubmittedOfferSummary {
   matchType: "exact" | "alternative";
   actualManufacturer: string;
   actualPartNumber: string;
+  technicalSpecs: TechnicalSpecs;
   quantityConfirmed: number;
   unitPricePaise: number;
   transportCostPaise: number;
@@ -606,6 +647,8 @@ export interface SerializedSubmittedOfferSummary {
   confirmedAt: string;
   validUntil: string;
   reviewStatus: "pending" | "approved" | "rejected";
+  reviewedAt: string | null;
+  reviewNotes: string | null;
   withdrawnAt: string | null;
 }
 
@@ -650,14 +693,50 @@ export interface SerializedWorkspaceWaveItem {
   escalationReason: string | null;
 }
 
+export interface SerializedWorkspaceReservationItem {
+  id: string;
+  offerId: string;
+  supplierBusinessId: string;
+  supplierName: string;
+  actualManufacturer: string;
+  actualPartNumber: string;
+  matchType: "exact" | "alternative";
+  quantity: number;
+  agreedTotalPaise: number;
+  unitPricePaise: number;
+  transportCostPaise: number;
+  etaMinutes: number;
+  status: ReservationStatus;
+  requestedAt: string;
+  decisionDeadline: string;
+  acceptedAt: string | null;
+  collectionWindowStart: string | null;
+  collectionWindowEnd: string | null;
+  dispatchedAt: string | null;
+  receivedAt: string | null;
+  cancelledAt: string | null;
+  offerValidUntil: string;
+  offerWithdrawnAt: string | null;
+  notes: string | null;
+  isRegisteredSupplier: boolean;
+  activeDecisionTokenCount: number;
+  activeDecisionTokenExpiresAt: string | null;
+  canIssueDecisionLink: boolean;
+  canCancel: boolean;
+}
+
 export interface SerializedIncidentSourcingState {
   canDiscoverDispatch: boolean;
+  canReviewOffers?: boolean;
+  canCompareOffers?: boolean;
+  canRequestReservation?: boolean;
   canUseAcceleratedDemoTiming: boolean;
   candidates: WorkspaceCascadeCandidateItem[];
   wave1: SerializedWorkspaceWaveItem | null;
   wave2: SerializedWorkspaceWaveItem | null;
   wave1Enquiries: SerializedWorkspaceEnquiryItem[];
   wave2Enquiries: SerializedWorkspaceEnquiryItem[];
+  reservations?: SerializedWorkspaceReservationItem[];
   actions: WorkspaceCascadeActions;
   staleWave1Candidates: boolean;
   overallSourcingEndsAt: string | null;
@@ -728,6 +807,7 @@ function serializeEnquiryItem(
           ...item.submittedOffer,
           confirmedAt: item.submittedOffer.confirmedAt.toISOString(),
           validUntil: item.submittedOffer.validUntil.toISOString(),
+          reviewedAt: item.submittedOffer.reviewedAt?.toISOString() ?? null,
           withdrawnAt: item.submittedOffer.withdrawnAt?.toISOString() ?? null,
         }
       : null,
@@ -750,12 +830,65 @@ function hydrateEnquiryItem(
     submittedOffer: item.submittedOffer
       ? {
           ...item.submittedOffer,
+          technicalSpecs: item.submittedOffer.technicalSpecs ?? {},
           confirmedAt: new Date(item.submittedOffer.confirmedAt),
           validUntil: new Date(item.submittedOffer.validUntil),
+          reviewedAt: item.submittedOffer.reviewedAt
+            ? new Date(item.submittedOffer.reviewedAt)
+            : null,
+          reviewNotes: item.submittedOffer.reviewNotes ?? null,
           withdrawnAt: item.submittedOffer.withdrawnAt
             ? new Date(item.submittedOffer.withdrawnAt)
             : null,
         }
+      : null,
+  };
+}
+
+function serializeReservationItem(
+  item: WorkspaceReservationItem,
+): SerializedWorkspaceReservationItem {
+  return {
+    ...item,
+    requestedAt: item.requestedAt.toISOString(),
+    decisionDeadline: item.decisionDeadline.toISOString(),
+    acceptedAt: item.acceptedAt?.toISOString() ?? null,
+    collectionWindowStart: item.collectionWindowStart?.toISOString() ?? null,
+    collectionWindowEnd: item.collectionWindowEnd?.toISOString() ?? null,
+    dispatchedAt: item.dispatchedAt?.toISOString() ?? null,
+    receivedAt: item.receivedAt?.toISOString() ?? null,
+    cancelledAt: item.cancelledAt?.toISOString() ?? null,
+    offerValidUntil: item.offerValidUntil.toISOString(),
+    offerWithdrawnAt: item.offerWithdrawnAt?.toISOString() ?? null,
+    activeDecisionTokenCount: item.activeDecisionTokenCount,
+    activeDecisionTokenExpiresAt:
+      item.activeDecisionTokenExpiresAt?.toISOString() ?? null,
+  };
+}
+
+function hydrateReservationItem(
+  item: SerializedWorkspaceReservationItem,
+): WorkspaceReservationItem {
+  return {
+    ...item,
+    requestedAt: new Date(item.requestedAt),
+    decisionDeadline: new Date(item.decisionDeadline),
+    acceptedAt: item.acceptedAt ? new Date(item.acceptedAt) : null,
+    collectionWindowStart: item.collectionWindowStart
+      ? new Date(item.collectionWindowStart)
+      : null,
+    collectionWindowEnd: item.collectionWindowEnd
+      ? new Date(item.collectionWindowEnd)
+      : null,
+    dispatchedAt: item.dispatchedAt ? new Date(item.dispatchedAt) : null,
+    receivedAt: item.receivedAt ? new Date(item.receivedAt) : null,
+    cancelledAt: item.cancelledAt ? new Date(item.cancelledAt) : null,
+    offerValidUntil: new Date(item.offerValidUntil),
+    offerWithdrawnAt: item.offerWithdrawnAt
+      ? new Date(item.offerWithdrawnAt)
+      : null,
+    activeDecisionTokenExpiresAt: item.activeDecisionTokenExpiresAt
+      ? new Date(item.activeDecisionTokenExpiresAt)
       : null,
   };
 }
@@ -773,12 +906,18 @@ export function serializeIncidentWorkspacePatch(
     attention: data.attention,
     sourcing: {
       canDiscoverDispatch: data.sourcing.canDiscoverDispatch,
+      canReviewOffers: data.sourcing.canReviewOffers,
+      canCompareOffers: data.sourcing.canCompareOffers,
+      canRequestReservation: data.sourcing.canRequestReservation,
       canUseAcceleratedDemoTiming: data.sourcing.canUseAcceleratedDemoTiming,
       candidates: data.sourcing.candidates,
       wave1: serializeWaveItem(data.sourcing.wave1),
       wave2: serializeWaveItem(data.sourcing.wave2),
       wave1Enquiries: data.sourcing.wave1Enquiries.map(serializeEnquiryItem),
       wave2Enquiries: data.sourcing.wave2Enquiries.map(serializeEnquiryItem),
+      reservations: (data.sourcing.reservations ?? []).map(
+        serializeReservationItem,
+      ),
       actions: data.sourcing.actions,
       staleWave1Candidates: data.sourcing.staleWave1Candidates,
       overallSourcingEndsAt:
@@ -832,12 +971,18 @@ export function applyIncidentWorkspacePatch(
         : current.hasMoreEvents,
     sourcing: {
       canDiscoverDispatch: patch.sourcing.canDiscoverDispatch,
+      canReviewOffers: patch.sourcing.canReviewOffers,
+      canCompareOffers: patch.sourcing.canCompareOffers,
+      canRequestReservation: patch.sourcing.canRequestReservation,
       canUseAcceleratedDemoTiming: patch.sourcing.canUseAcceleratedDemoTiming,
       candidates: patch.sourcing.candidates,
       wave1: hydrateWaveItem(patch.sourcing.wave1),
       wave2: hydrateWaveItem(patch.sourcing.wave2),
       wave1Enquiries: patch.sourcing.wave1Enquiries.map(hydrateEnquiryItem),
       wave2Enquiries: patch.sourcing.wave2Enquiries.map(hydrateEnquiryItem),
+      reservations: (patch.sourcing.reservations ?? []).map(
+        hydrateReservationItem,
+      ),
       actions: patch.sourcing.actions,
       staleWave1Candidates: patch.sourcing.staleWave1Candidates,
       overallSourcingEndsAt: patch.sourcing.overallSourcingEndsAt

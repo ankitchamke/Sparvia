@@ -30,6 +30,7 @@ import {
   inferWaveTimingMode,
   isOfferSuitableFreshApproved,
 } from "@/lib/cascade";
+import { expireOverduePendingReservationsInTx } from "@/server/services/reservation-expiry";
 import {
   AuthHttpError,
   ForbiddenError,
@@ -1565,10 +1566,11 @@ async function evaluateIncidentCascadeCoreInTx(
   await evaluateActiveWaveStatus(wave1Row);
   await evaluateActiveWaveStatus(wave2Row);
 
-  // Step 3: Load offers, active reservations, and candidate pool sequentially on tx
+  // Step 3: Load offers, expire overdue pending holds cleanly, and check active reservations
   const offerRows = await tx
     .select({
       id: offers.id,
+      supplierBusinessId: offers.supplierBusinessId,
       matchType: offers.matchType,
       quantityConfirmed: offers.quantityConfirmed,
       etaMinutes: offers.etaMinutes,
@@ -1583,11 +1585,22 @@ async function evaluateIncidentCascadeCoreInTx(
         eq(offers.workspaceId, lockedIncident.workspaceId),
         eq(offers.incidentId, lockedIncident.id),
       ),
-    );
+    )
+    .orderBy(asc(offers.id))
+    .for("update");
 
-  const reservationRows = await tx
+  const expiredReservations = await expireOverduePendingReservationsInTx(tx, {
+    workspaceId: lockedIncident.workspaceId,
+    incidentId: lockedIncident.id,
+    now,
+    actorId: scope.actorId,
+    lockedOffers: offerRows,
+  });
+
+  const allReservationRows = await tx
     .select({
       id: reservations.id,
+      offerId: reservations.offerId,
       status: reservations.status,
     })
     .from(reservations)
@@ -1600,9 +1613,19 @@ async function evaluateIncidentCascadeCoreInTx(
           "accepted",
           "dispatched",
           "received",
+          "declined",
         ]),
       ),
     );
+
+  const reservationRows = allReservationRows.filter(
+    (r) => r.status !== "declined",
+  );
+  const declinedOfferIds = new Set(
+    allReservationRows
+      .filter((r) => r.status === "declined")
+      .map((r) => r.offerId),
+  );
 
   const persistedWave2Candidates = await tx
     .select({
@@ -1631,13 +1654,14 @@ async function evaluateIncidentCascadeCoreInTx(
       asc(cascadeCandidates.supplierBusinessId),
     );
 
-  const hasActiveReservation =
-    reservationRows.length > 0 ||
-    lockedIncident.status === "reservation_pending";
+  const hasActiveReservation = reservationRows.length > 0;
 
   const hasSuitableFreshApprovedOffer = offerRows.some((offer) =>
     isOfferSuitableFreshApproved({
-      offer,
+      offer: {
+        ...offer,
+        hasDeclinedReservation: declinedOfferIds.has(offer.id),
+      },
       incident: {
         quantity: lockedIncident.quantity,
         acceptAlternatives: lockedIncident.acceptAlternatives,
@@ -1668,7 +1692,12 @@ async function evaluateIncidentCascadeCoreInTx(
   let escalationReason: CascadeEscalationReasonCode | null = null;
   let wave2EnquiryCount = 0;
   let blockedReason: CascadeEvaluationBlockingReason | null = null;
-  let updatedIncidentStatus = lockedIncident.status;
+  let updatedIncidentStatus =
+    !hasActiveReservation && lockedIncident.status === "reservation_pending"
+      ? hasSuitableFreshApprovedOffer
+        ? "review"
+        : "sourcing"
+      : lockedIncident.status;
 
   const wave1Enquiries = enquiryStateList.filter(
     (e) => e.waveId === wave1Row.id,
@@ -1685,11 +1714,11 @@ async function evaluateIncidentCascadeCoreInTx(
   if (wave2Row !== null) {
     blockedReason = "wave2_already_initiated";
   } else if (
-    lockedIncident.status !== "sourcing" &&
-    lockedIncident.status !== "review"
+    updatedIncidentStatus !== "sourcing" &&
+    updatedIncidentStatus !== "review"
   ) {
     blockedReason =
-      lockedIncident.status === "reservation_pending"
+      updatedIncidentStatus === "reservation_pending"
         ? "active_reservation"
         : "incident_not_active";
   } else if (hasActiveReservation) {
@@ -1835,11 +1864,20 @@ async function evaluateIncidentCascadeCoreInTx(
     }
   }
 
+  if (
+    updatedIncidentStatus === "review" &&
+    !hasSuitableFreshApprovedOffer
+  ) {
+    updatedIncidentStatus = "sourcing";
+  }
+
   const anyMutated =
     escalatedToWave2 ||
     expiredEnquiriesCount > 0 ||
     expiredWavesCount > 0 ||
-    completedWavesCount > 0;
+    completedWavesCount > 0 ||
+    expiredReservations.expiredCount > 0 ||
+    updatedIncidentStatus !== lockedIncident.status;
 
   let nextVersion = lockedIncident.version;
   if (anyMutated) {

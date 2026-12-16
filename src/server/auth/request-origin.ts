@@ -94,6 +94,23 @@ export function buildGuestEnquiryLink(params: {
 }
 
 /**
+ * Builds the scoped guest reservation decision path (`/guest/reservations/[token]`)
+ * and full URL using the resolved trusted application origin.
+ */
+export function buildGuestReservationLink(params: {
+  request: Request;
+  rawToken: string;
+  env?: Record<string, string | undefined>;
+}): { guestPath: string; guestUrl: string } {
+  const origin = resolveTrustedAppOrigin(params.request, params.env);
+  const guestPath = `/guest/reservations/${params.rawToken}`;
+  return {
+    guestPath,
+    guestUrl: `${origin}${guestPath}`,
+  };
+}
+
+/**
  * Verifies same-origin guarantees on state-changing API routes by rejecting
  * cross-site `sec-fetch-site` headers and mismatched `Origin`/`Referer` hosts.
  */

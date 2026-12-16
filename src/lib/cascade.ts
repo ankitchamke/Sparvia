@@ -287,6 +287,7 @@ export function isOfferSuitableFreshApproved(params: {
     validUntil: Date;
     reviewStatus: "pending" | "approved" | "rejected";
     withdrawnAt: Date | null;
+    hasDeclinedReservation?: boolean;
   };
   incident: {
     quantity: number;
@@ -299,6 +300,7 @@ export function isOfferSuitableFreshApproved(params: {
   if (offer.reviewStatus !== "approved") return false;
   if (!offer.physicalStockConfirmed) return false;
   if (offer.withdrawnAt !== null) return false;
+  if (offer.hasDeclinedReservation) return false;
   if (offer.validUntil.getTime() <= now.getTime()) return false;
   if (offer.quantityConfirmed < incident.quantity) return false;
   if (offer.matchType === "alternative" && !incident.acceptAlternatives) {
@@ -411,8 +413,7 @@ export function deriveCascadeSummary(params: {
       expandSearchUnavailableReason: formatBlockingReasonMessage(
         "active_reservation",
       ),
-      shouldPoll:
-        incidentStatus === "reservation_pending" || openEnquiriesCount > 0,
+      shouldPoll: incidentStatus === "reservation_pending",
     };
   }
 

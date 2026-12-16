@@ -58,8 +58,19 @@ export function getIncidentSignalColumns(nowIso: string) {
         where o."workspace_id" = "incidents"."workspace_id"
           and o."incident_id" = "incidents"."id"
           and o."review_status" = 'approved'
+          and o."physical_stock_confirmed" = true
           and o."withdrawn_at" is null
           and o."valid_until" > ${nowIso}::timestamptz
+          and o."quantity_confirmed" >= "incidents"."quantity"
+          and (o."match_type" = 'exact' or "incidents"."accept_alternatives" = true)
+          and (${nowIso}::timestamptz + (o."eta_minutes" * interval '1 minute')) <= "incidents"."required_by"
+          and not exists (
+            select 1 from "reservations" rd
+            where rd."workspace_id" = o."workspace_id"
+              and rd."incident_id" = o."incident_id"
+              and rd."offer_id" = o."id"
+              and rd."status" = 'declined'
+          )
       )`,
     pendingUnexpiredReservationsCount: sql<number>`(
         select count(*)::int from "reservations" r
@@ -67,13 +78,31 @@ export function getIncidentSignalColumns(nowIso: string) {
           and r."incident_id" = "incidents"."id"
           and r."status" = 'pending'
           and r."decision_deadline" > ${nowIso}::timestamptz
+          and exists (
+            select 1 from "offers" ro
+            where ro."workspace_id" = r."workspace_id"
+              and ro."incident_id" = r."incident_id"
+              and ro."id" = r."offer_id"
+              and ro."withdrawn_at" is null
+              and ro."valid_until" > ${nowIso}::timestamptz
+          )
       )`,
     pendingExpiredReservationsCount: sql<number>`(
         select count(*)::int from "reservations" r
         where r."workspace_id" = "incidents"."workspace_id"
           and r."incident_id" = "incidents"."id"
           and r."status" = 'pending'
-          and r."decision_deadline" <= ${nowIso}::timestamptz
+          and (
+            r."decision_deadline" <= ${nowIso}::timestamptz
+            or not exists (
+              select 1 from "offers" ro
+              where ro."workspace_id" = r."workspace_id"
+                and ro."incident_id" = r."incident_id"
+                and ro."id" = r."offer_id"
+                and ro."withdrawn_at" is null
+                and ro."valid_until" > ${nowIso}::timestamptz
+            )
+          )
       )`,
     acceptedReservationsCount: sql<number>`(
         select count(*)::int from "reservations" r
@@ -211,6 +240,14 @@ export async function getOperationsDashboardData(
             and r."incident_id" = "incidents"."id"
             and r."status" = 'pending'
             and r."decision_deadline" > ${nowIso}::timestamptz
+            and exists (
+              select 1 from "offers" ro
+              where ro."workspace_id" = r."workspace_id"
+                and ro."incident_id" = r."incident_id"
+                and ro."id" = r."offer_id"
+                and ro."withdrawn_at" is null
+                and ro."valid_until" > ${nowIso}::timestamptz
+            )
         )
       ))::int`,
       inReview: sql<number>`count(*) filter (where "incidents"."status" not in ('resolved', 'cancelled') and (
@@ -276,7 +313,17 @@ export async function getOperationsDashboardData(
               r."status" in ('accepted', 'dispatched', 'received')
               or (
                 r."status" = 'pending'
-                and r."decision_deadline" <= ${nowIso}::timestamptz
+                and (
+                  r."decision_deadline" <= ${nowIso}::timestamptz
+                  or not exists (
+                    select 1 from "offers" ro
+                    where ro."workspace_id" = r."workspace_id"
+                      and ro."incident_id" = r."incident_id"
+                      and ro."id" = r."offer_id"
+                      and ro."withdrawn_at" is null
+                      and ro."valid_until" > ${nowIso}::timestamptz
+                  )
+                )
               )
             )
         )
@@ -288,6 +335,14 @@ export async function getOperationsDashboardData(
               and r."incident_id" = "incidents"."id"
               and r."status" = 'pending'
               and r."decision_deadline" > ${nowIso}::timestamptz
+              and exists (
+                select 1 from "offers" ro
+                where ro."workspace_id" = r."workspace_id"
+                  and ro."incident_id" = r."incident_id"
+                  and ro."id" = r."offer_id"
+                  and ro."withdrawn_at" is null
+                  and ro."valid_until" > ${nowIso}::timestamptz
+              )
           )
           and (
             "incidents"."status" = 'review'
@@ -295,9 +350,25 @@ export async function getOperationsDashboardData(
               select 1 from "offers" o
               where o."workspace_id" = "incidents"."workspace_id"
                 and o."incident_id" = "incidents"."id"
-                and o."review_status" in ('pending', 'approved')
                 and o."withdrawn_at" is null
                 and o."valid_until" > ${nowIso}::timestamptz
+                and (
+                  o."review_status" = 'pending'
+                  or (
+                    o."review_status" = 'approved'
+                    and o."physical_stock_confirmed" = true
+                    and o."quantity_confirmed" >= "incidents"."quantity"
+                    and (o."match_type" = 'exact' or "incidents"."accept_alternatives" = true)
+                    and (${nowIso}::timestamptz + (o."eta_minutes" * interval '1 minute')) <= "incidents"."required_by"
+                    and not exists (
+                      select 1 from "reservations" rd
+                      where rd."workspace_id" = o."workspace_id"
+                        and rd."incident_id" = o."incident_id"
+                        and rd."offer_id" = o."id"
+                        and rd."status" = 'declined'
+                    )
+                  )
+                )
             )
             or (
               "incidents"."status" = 'sourcing'

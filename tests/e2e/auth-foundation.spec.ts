@@ -43,6 +43,11 @@ test.describe("Phase 04 authentication foundation", () => {
       `/api/enquiries/${sampleId}/share`,
       `/api/enquiries/${sampleId}/open`,
       `/api/enquiries/${sampleId}/respond`,
+      `/api/offers/${sampleId}/review`,
+      `/api/incidents/${sampleId}/reservations`,
+      `/api/reservations/${sampleId}/link`,
+      `/api/reservations/${sampleId}/decision`,
+      `/api/reservations/${sampleId}/cancel`,
     ];
 
     for (const endpoint of protectedEndpoints) {
@@ -60,6 +65,15 @@ test.describe("Phase 04 authentication foundation", () => {
       error: "Authentication required",
       code: "UNAUTHENTICATED",
     });
+  });
+
+  test("unauthenticated registered reservation detail page redirects to /sign-in", async ({
+    page,
+  }) => {
+    await page.goto(
+      "/enquiries/reservations/11111111-1111-4111-8111-111111111111",
+    );
+    await expect(page).toHaveURL(/\/sign-in/);
   });
 
   test("sign-in page renders Sparvia brand and authentication region", async ({
