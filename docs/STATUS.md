@@ -1,11 +1,21 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 08 Complete (Tasks 08-01 and 08-02 Complete and Technically Verified)
-- **Phase Status:** Phase 08 implemented and technically verified on `phase/07-review-and-reservations` (awaiting owner sign-off and manual dual-account browser walkthrough before starting Phase 09 deployment and polish)
+- **Current Phase:** Phase 09 In Progress (Task 09-01A Production Deployment Readiness Complete · Hosted Deployment Pending Owner Action)
+- **Phase Status:** Core product Phases 00–08 implemented and technically verified (`264/264` automated tests); Task `09-01A` deployment readiness checklist, `docs/DEPLOYMENT.md`, and final correctness/polish fixes complete on `phase/07-review-and-reservations`
 - **Active Branch:** `phase/07-review-and-reservations` (manually managed by the project owner)
-- **Development Freeze / Submission Targets:** Feature freeze 17 December 2026 evening; demo video & competition submission 18 December 2026 (19 December 5 PM IST retained as emergency buffer)
-- **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
+- **Development Freeze / Submission Targets:** Deployment & final testing 17 December 2026; development freeze 17 December evening; demo video & competition submission 18 December 2026 (19 December 5 PM IST retained as emergency buffer)
+- **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`, Next.js `16.5.1`
 - **Automated Verification Counts:** 162 unit + 78 PostgreSQL integration + 24 Playwright E2E = 264 passing tests (`0` skipped)
+
+## Task 09-01A Summary (Production Deployment Readiness and Configuration)
+
+- **Deployment Audit & Comprehensive Guide ([docs/DEPLOYMENT.md](file:///d:/Projects/Sparvia/docs/DEPLOYMENT.md)):**
+  - Audited Next.js `16.5.1`, `@clerk/nextjs` `^7.15.0`, Drizzle ORM (`0.45.4` / `drizzle-kit` `0.31.11`), Neon pooled/direct TLS validation (`src/lib/env.ts`, `src/db/index.ts`), `src/proxy.ts`, `.env.example`, `.gitignore`, and `next.config.ts` (`engines.node >=22.0.0 <23.0.0`).
+  - Documented separated clean Neon deployment branch setup, exact manual migration commands, complete 11-variable inventory, Clerk Production (`pk_live_`, custom domain required) vs `*.vercel.app` Development (`pk_test_`) hosting boundary, restricted judge evaluation access without exposing owner credentials, guest path access-log & Vercel Hobby/Pro WAF rate-limiting constraints, non-destructive recovery, and one consolidated single-pass production acceptance & video-recording walkthrough.
+- **Correctness Spot-Checks & Submission Polish ([src/app/layout.tsx](file:///d:/Projects/Sparvia/src/app/layout.tsx), [src/lib/evidence-memory.ts](file:///d:/Projects/Sparvia/src/lib/evidence-memory.ts), [src/components/evidence/evidence-memory-view.tsx](file:///d:/Projects/Sparvia/src/components/evidence/evidence-memory-view.tsx), [src/lib/operational-metrics.ts](file:///d:/Projects/Sparvia/src/lib/operational-metrics.ts), [src/server/services/demo-controls.ts](file:///d:/Projects/Sparvia/src/server/services/demo-controls.ts), [src/components/incidents/offer-review-comparison-panel.tsx](file:///d:/Projects/Sparvia/src/components/incidents/offer-review-comparison-panel.tsx), [src/components/incidents/incident-workspace-view.tsx](file:///d:/Projects/Sparvia/src/components/incidents/incident-workspace-view.tsx)):**
+  - Wired `<ClerkProvider>` sign-in & fallback redirect URLs to respect `NEXT_PUBLIC_CLERK_SIGN_IN_URL` / `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` with safe `/sign-in` / `/operations` defaults.
+  - Added `confirmedNetworkRestorationsCount` and distinct `"Physical receipt verified · Awaiting restoration"` labelling on pre-restoration received parts inside Evidence Memory while keeping `evaluateCategoryFulfilment` routing weights unchanged, refined non-network/cancelled closure labels in `operational-metrics.ts`, and removed leftover internal `Phase 08` / unimplemented copy from UI and Demo Controls surfaces.
+- **Pending Owner Action (Task 09-01B):** Manual Neon branch/migration execution, Clerk instance/account configuration, Vercel deployment, and live authenticated dual-account acceptance verification remain outside local repo scope.
 
 ## Task 08-02 Summary (Historical Evidence Memory, Operational Timing Metrics & Consolidated Phase 08 Verification)
 

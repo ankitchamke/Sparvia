@@ -211,6 +211,23 @@ describe("Phase 08-02 Historical Evidence Memory rules", () => {
           incidentStatus: "open",
           incidentResolutionOutcome: null,
         }),
+        // 5. Physically received component awaiting restoration confirmation (qualifies +15 routing, distinct outcome label)
+        makeOfferRecord({
+          offerId: "o5",
+          incidentId: "inc-5",
+          supplierBusinessId: "biz-sup-4",
+          supplierName: "Mechora Industrial Services",
+          actualManufacturer: "SKF",
+          actualPartNumber: "6308-2RS",
+          confirmedAt: new Date(now.getTime() - 2 * 86_400_000),
+          incidentStatus: "received",
+          incidentResolutionOutcome: null,
+          bestReservation: {
+            status: "received",
+            requestedAt: new Date(now.getTime() - 2 * 86_400_000),
+            receivedAt: new Date(now.getTime() - 1 * 86_400_000),
+          },
+        }),
       ],
       negativeResponses: [
         {
@@ -226,12 +243,18 @@ describe("Phase 08-02 Historical Evidence Memory rules", () => {
     });
 
     // Deduplicated summary checks
-    expect(report.summary.suppliersWithQualifyingHistoryCount).toBe(1);
-    expect(report.summary.distinctConfirmedPartsCount).toBe(3); // SPVFD075 + Siemens + ABB
-    expect(report.summary.qualifying90dConfirmationsCount).toBe(1); // o1 & o2 share (biz-sup-1, SP Industrial, SPVFD075)
-    expect(report.summary.successfulNetworkFulfilmentsCount).toBe(1);
+    expect(report.summary.suppliersWithQualifyingHistoryCount).toBe(2); // o1/o2 (sup-1) + o5 (sup-4)
+    expect(report.summary.distinctConfirmedPartsCount).toBe(4); // SPVFD075 + Siemens + ABB + SKF
+    expect(report.summary.qualifying90dConfirmationsCount).toBe(2); // (sup-1, SPVFD075) + (sup-4, SKF 6308-2RS)
+    expect(report.summary.successfulNetworkFulfilmentsCount).toBe(2); // o1 + o5 qualify +15 routing
+    expect(report.summary.confirmedNetworkRestorationsCount).toBe(1); // Only o1 has confirmed line restoration
 
     const byId = new Map(report.items.map((item) => [item.id, item]));
+    expect(byId.get("o1")?.outcomeLabel).toBe("Successful past fulfilment");
+    expect(byId.get("o5")?.qualifiesCategoryFulfilment).toBe(true);
+    expect(byId.get("o5")?.outcomeLabel).toBe(
+      "Physical receipt verified · Awaiting restoration",
+    );
     expect(byId.get("o1")?.qualifies90dExactRouting).toBe(true);
     expect(byId.get("o1")?.qualifiesCategoryFulfilment).toBe(true);
     expect(byId.get("o1")?.ownIncidentId).toBe("inc-1");

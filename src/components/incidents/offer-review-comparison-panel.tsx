@@ -1153,7 +1153,7 @@ export function OfferReviewComparisonPanel({
 
                 {isAcceptedLike ? (
                   <p className="border-t border-border/70 pt-2.5 text-[11px] text-status-confirmed-fg">
-                    Supplier commitment locked for this incident. Ready for Phase 08 dispatch and receipt tracking.
+                    Supplier commitment locked for this incident. Ready to coordinate dispatch and physical receipt.
                   </p>
                 ) : null}
 

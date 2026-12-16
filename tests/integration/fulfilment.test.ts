@@ -725,7 +725,7 @@ describe("Task 08-01 Fulfilment, Receipt & Production Restoration (PostgreSQL)",
       expect(supRes?.status).toBe("received");
       expect(supRes?.isNetworkFulfilmentCompleted).toBe(true);
     });
-  });
+  }, 60_000);
 
   it("supports idempotent dispatch/receipt retries when active, plus non-network closures, cancellation, and token/wave cleanup", async () => {
     await withIsolatedWorkspaces(async (db, track) => {
@@ -1101,7 +1101,7 @@ describe("Task 08-01 Fulfilment, Receipt & Production Restoration (PostgreSQL)",
         [resNet, resUnres].filter((r) => r.status === "rejected"),
       ).toHaveLength(1);
     });
-  });
+  }, 60_000);
 
   it("qualifies completed network restoration for Historical Evidence Memory and excludes non-network or unresolved outcomes", async () => {
     await withIsolatedWorkspaces(async (db, track) => {

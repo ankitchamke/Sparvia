@@ -203,13 +203,15 @@ export function EvidenceMemoryView({
 
           <div className="border-l border-border px-4 py-3.5 sm:px-5 sm:py-4 lg:border-l-0">
             <dt className="text-xs font-medium text-text-secondary">
-              Successful network fulfilments
+              Verified category fulfilments
             </dt>
             <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums text-text-primary">
               {summary.successfulNetworkFulfilmentsCount}
             </dd>
             <dd className="mt-0.5 text-[11px] text-text-secondary">
-              Verified receipt + line restart (+15)
+              {summary.confirmedNetworkRestorationsCount} line restoration
+              {summary.confirmedNetworkRestorationsCount === 1 ? "" : "s"}{" "}
+              confirmed · +15 routing
             </dd>
           </div>
         </dl>

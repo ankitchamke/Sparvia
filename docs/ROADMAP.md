@@ -52,8 +52,9 @@
 - **Task 08-01:** Fulfilment, Receipt and Production Restoration — Implemented and verified (`src/lib/fulfilment.ts`, `src/server/services/fulfilment.ts`, `POST /api/reservations/[id]/fulfilment`, `POST /api/incidents/[id]/resolve`, `POST /api/incidents/[id]/cancel`, `FulfilmentResolutionPanel` in `IncidentWorkspaceView`, `formatIncidentEventDescription`, supplier inbox completion indicator, and sync digests).
 - **Task 08-02:** Historical Evidence Memory and Operational Timing Metrics — Implemented and verified (`src/lib/operational-metrics.ts`, `src/lib/evidence-memory.ts`, `src/server/services/evidence-memory.ts`, `GET /api/evidence`, `/evidence`, updated resolution summary metrics, and consolidated Phase 08 E2E integration verification).
 
-## Phase 09 — Deployment, Polish & Competition Submission (Planned)
+## Phase 09 — Deployment, Polish & Competition Submission (In Progress)
 
-- **Task 09-01:** Deployment and Production Verification.
+- **Task 09-01A:** Production Deployment Readiness and Configuration — Complete (`docs/DEPLOYMENT.md`, `NEXT_PUBLIC_CLERK_SIGN_IN_*` alignment in `src/app/layout.tsx`, Evidence Memory restoration vs receipt label separation, closure timing label precision, dev-phase copy cleanup, and single-pass hosted acceptance walkthrough; owner manual Neon/Clerk/Vercel provisioning pending).
+- **Task 09-01B:** Live Production Deployment & Hosted Verification (Pending owner execution).
 - **Task 09-02:** Final Problem Statement Alignment and Product Polish.
 - **Task 09-03:** Demonstration and Submission Preparation.

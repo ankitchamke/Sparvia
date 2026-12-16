@@ -64,3 +64,7 @@ To enable direct workspace login for one or more Nagpur demonstration suppliers 
    - Only accounts in `DEMO_ADMIN_CLERK_IDS` see Demo Controls (`/demo`) and can run Start Demo / Restart Demo. Supplier accounts receive `operator` access strictly scoped to their assigned business and `/enquiries` inbox and cannot view requester incidents or reset demo runs.
    - When the owner clicks **Start Demo**, **Restart Demo**, or `Initialise`, `provisionInitialDemoWorkspaceInTx` automatically attaches all valid `DEMO_SUPPLIER_MEMBERSHIPS` accounts to their businesses inside the new active demo workspace while archiving old workspaces so retired runs remain unreachable.
    - If the active demo workspace already exists when a newly configured supplier signs in, `resolveAuthorisedMembership` stays read-only and `WorkspaceAccessGuard` displays **Activate Supplier Workspace Access** (explicit same-origin `POST /api/demo/supplier-membership`); removing or reassigning an account in `DEMO_SUPPLIER_MEMBERSHIPS` immediately revokes stale workspace access fail-closed.
+
+## 5. Production Acceptance Walkthrough & Judge Access (`Task 09-01A`)
+
+- See [docs/DEPLOYMENT.md](file:///d:/Projects/Sparvia/docs/DEPLOYMENT.md) §6 (restricted judge evaluation access without exposing personal credentials or open public registration) and §10 (the single-pass consolidated acceptance walkthrough and live video script using **Accelerated** timing for Wave 2 escalation and **Standard** timing only when pausing for extended narration).

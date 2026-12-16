@@ -113,6 +113,7 @@ export interface EvidenceMemorySummaryDto {
   distinctConfirmedPartsCount: number;
   qualifying90dConfirmationsCount: number;
   successfulNetworkFulfilmentsCount: number;
+  confirmedNetworkRestorationsCount: number;
   totalObservationsCount: number;
   windowDays: typeof HISTORICAL_EVIDENCE_WINDOW_DAYS;
 }
@@ -160,7 +161,13 @@ function buildOutcomeLabel(params: {
     return "Withdrawn confirmation";
   }
   if (qualifiesCategoryFulfilment) {
-    return "Successful past fulfilment";
+    if (
+      record.incidentStatus === "resolved" &&
+      record.incidentResolutionOutcome === "resolved_through_network"
+    ) {
+      return "Successful past fulfilment";
+    }
+    return "Physical receipt verified · Awaiting restoration";
   }
   if (record.bestReservation) {
     switch (record.bestReservation.status) {
@@ -292,6 +299,7 @@ export function buildEvidenceMemoryReport(params: {
   const distinctConfirmedParts = new Set<string>();
   const qualifying90dSupplierParts = new Set<string>();
   let successfulNetworkFulfilmentsCount = 0;
+  let confirmedNetworkRestorationsCount = 0;
 
   const categoriesPresent = new Map<string, string>();
 
@@ -392,6 +400,12 @@ export function buildEvidenceMemoryReport(params: {
 
     if (qualifiesCategoryFulfilment) {
       successfulNetworkFulfilmentsCount += 1;
+      if (
+        record.incidentStatus === "resolved" &&
+        record.incidentResolutionOutcome === "resolved_through_network"
+      ) {
+        confirmedNetworkRestorationsCount += 1;
+      }
       qualifyingSuppliers.add(record.supplierBusinessId);
     }
 
@@ -554,6 +568,7 @@ export function buildEvidenceMemoryReport(params: {
       distinctConfirmedPartsCount: distinctConfirmedParts.size,
       qualifying90dConfirmationsCount: qualifying90dSupplierParts.size,
       successfulNetworkFulfilmentsCount,
+      confirmedNetworkRestorationsCount,
       totalObservationsCount: allEvaluated.length,
       windowDays: HISTORICAL_EVIDENCE_WINDOW_DAYS,
     },
