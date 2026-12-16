@@ -412,6 +412,13 @@ export function DemoControlsPanel({ snapshot }: DemoControlsPanelProps) {
             <legend className="text-xs font-medium text-text-secondary">
               2 · Escalation &amp; enquiry timing
             </legend>
+            <p className="text-xs text-text-secondary">
+              Use <strong className="font-medium text-text-primary">Accelerated</strong>{" "}
+              for quick live demonstrations and{" "}
+              <strong className="font-medium text-text-primary">Standard</strong>{" "}
+              for slower walkthroughs. Accelerated windows do not represent
+              validated real-world sourcing performance.
+            </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 type="button"

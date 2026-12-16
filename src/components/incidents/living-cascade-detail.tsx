@@ -157,6 +157,16 @@ export function LivingCascadeDetail({
               </span>
             ) : null}
           </p>
+
+          <p className="text-[11px] text-text-secondary">
+            <span className="font-medium text-text-primary">Routing basis:</span>{" "}
+            {node.routingReasons.summary} (
+            <span className="font-mono">{node.score}/100</span>
+            {node.assignedWave === 2 && node.enquiry
+              ? " · Wave 2 expansion"
+              : ""}
+            )
+          </p>
         </div>
 
         {allNodes.length > 1 ? (

@@ -96,7 +96,7 @@ function getRoutingBadgeVariant(item: EvidenceMemoryItemDto): StatusBadgeVariant
 function EvidenceDetailsDisclosure({ item }: { item: EvidenceMemoryItemDto }) {
   return (
     <details className="text-xs text-text-secondary">
-      <summary className="cursor-pointer font-medium text-teal select-none hover:underline">
+      <summary className="cursor-pointer font-medium text-signal-teal select-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal">
         Inspect routing basis
       </summary>
       <div className="mt-2 space-y-1.5 rounded-lg border border-border/80 bg-canvas px-3 py-2.5">
@@ -133,7 +133,7 @@ function EvidenceDetailsDisclosure({ item }: { item: EvidenceMemoryItemDto }) {
             Source request:{" "}
             <Link
               href={`/incidents/${item.ownIncidentId}`}
-              className="inline-flex items-center gap-1 font-mono font-medium text-teal hover:underline"
+              className="inline-flex items-center gap-1 font-mono font-medium text-signal-teal hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal"
             >
               {item.ownIncidentReference}
               <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
@@ -233,7 +233,7 @@ export function EvidenceMemoryView({
                   })}
                   className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
-                      ? "border-teal bg-teal-muted text-teal"
+                      ? "border-signal-teal bg-signal-teal/10 text-signal-teal"
                       : "border-border bg-surface text-text-secondary hover:text-text-primary"
                   }`}
                 >
@@ -261,7 +261,7 @@ export function EvidenceMemoryView({
               </label>
               <div className="relative mt-1">
                 <Search
-                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-muted"
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-secondary"
                   aria-hidden="true"
                 />
                 <input
@@ -271,7 +271,7 @@ export function EvidenceMemoryView({
                   maxLength={MAX_EVIDENCE_QUERY_LENGTH}
                   defaultValue={filters.q}
                   placeholder="e.g., SP-VFD-075, SP Industrial, Axiswell"
-                  className="h-10 w-full rounded-lg border border-border bg-surface pr-3 pl-9 text-sm text-text-primary placeholder:text-text-muted focus:border-teal focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-border bg-surface pr-3 pl-9 text-sm text-text-primary placeholder:text-text-secondary/70 focus:border-signal-teal focus:outline-none focus:ring-2 focus:ring-signal-teal/20"
                 />
               </div>
             </div>
@@ -287,7 +287,7 @@ export function EvidenceMemoryView({
                 id="evidence-category-select"
                 name="category"
                 defaultValue={filters.category}
-                className="mt-1 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text-primary focus:border-teal focus:outline-none"
+                className="mt-1 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text-primary focus:border-signal-teal focus:outline-none focus:ring-2 focus:ring-signal-teal/20"
               >
                 <option value="all">All categories</option>
                 {availableCategories.map((cat) => (

@@ -1,31 +1,33 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 
 /**
  * Only explicitly public routes bypass mandatory Clerk authentication:
- * - "/" handles its own authenticated/unauthenticated redirect cleanly.
+ * - "/" serves the public Precision Operations landing page.
+ * - "/demo-preview" serves the static read-only guided walkthrough.
  * - "/sign-in(.*)" serves Clerk authentication flows.
- * - "/guest(.*)" and "/api/guest(.*)" are reserved for future scoped guest-token routes.
+ * - "/guest/*" and "/api/guest/*" bypass clerkMiddleware entirely before
+ *   Clerk executes dev-browser handshakes or redirects carrying path tokens.
+ *
+ * "/demo" and "/api/demo/*" remain strictly protected.
  */
 const isPublicRoute = createRouteMatcher([
   "/",
+  "/demo-preview",
   "/sign-in(.*)",
-  "/guest(.*)",
-  "/api/guest(.*)",
 ]);
 
-export default clerkMiddleware(async (auth, req) => {
+function isScopedGuestPath(pathname: string): boolean {
+  return (
+    pathname === "/guest" ||
+    pathname.startsWith("/guest/") ||
+    pathname === "/api/guest" ||
+    pathname.startsWith("/api/guest/")
+  );
+}
+
+const clerkProxy = clerkMiddleware(async (auth, req) => {
   if (isPublicRoute(req)) {
-    if (
-      req.nextUrl.pathname.startsWith("/guest") ||
-      req.nextUrl.pathname.startsWith("/api/guest")
-    ) {
-      const response = NextResponse.next();
-      response.headers.set("Cache-Control", "no-store");
-      response.headers.set("X-Robots-Tag", "noindex, nofollow");
-      response.headers.set("Referrer-Policy", "no-referrer");
-      return response;
-    }
     return;
   }
 
@@ -42,6 +44,18 @@ export default clerkMiddleware(async (auth, req) => {
 
   await auth.protect();
 });
+
+export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  if (isScopedGuestPath(req.nextUrl.pathname)) {
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Referrer-Policy", "no-referrer");
+    return response;
+  }
+
+  return clerkProxy(req, event);
+}
 
 export const config = {
   matcher: [

@@ -562,7 +562,7 @@ export function FulfilmentResolutionPanel({
                 <div className="mt-2.5 border-t border-border/70 pt-2">
                   <Link
                     href="/evidence"
-                    className="text-xs font-medium text-teal hover:underline"
+                    className="text-xs font-medium text-signal-teal hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal"
                   >
                     Inspect recorded sourcing evidence in Evidence Memory
                   </Link>
@@ -614,7 +614,7 @@ export function FulfilmentResolutionPanel({
                 onClick={() => setClosureChoice("sourced_externally")}
                 className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                   closureChoice === "sourced_externally"
-                    ? "border-teal bg-teal-muted text-teal"
+                    ? "border-signal-teal bg-signal-teal/10 text-signal-teal"
                     : "border-border bg-surface text-text-secondary hover:text-text-primary"
                 }`}
               >
@@ -626,7 +626,7 @@ export function FulfilmentResolutionPanel({
               onClick={() => setClosureChoice("unresolved")}
               className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                 closureChoice === "unresolved"
-                  ? "border-teal bg-teal-muted text-teal"
+                  ? "border-signal-teal bg-signal-teal/10 text-signal-teal"
                   : "border-border bg-surface text-text-secondary hover:text-text-primary"
               }`}
             >
@@ -667,7 +667,7 @@ export function FulfilmentResolutionPanel({
                     ? "e.g., Duplicate emergency request"
                     : "e.g., Machine scheduled for planned overhaul instead"
               }
-              className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-teal focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-signal-teal focus:outline-none focus:ring-2 focus:ring-signal-teal/20"
             />
             {fieldErrors.notes ? (
               <p className="mt-1 text-xs text-status-critical-fg">
@@ -796,7 +796,7 @@ export function FulfilmentResolutionPanel({
           className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
         >
           <li className="rounded-lg border border-border bg-surface px-3 py-2">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-teal">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-status-confirmed-fg">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               Hold accepted
             </div>
@@ -813,14 +813,14 @@ export function FulfilmentResolutionPanel({
               primaryReservation.dispatchedAt
                 ? "border-border bg-surface"
                 : incident.status === "reserved"
-                  ? "border-teal/40 bg-teal-muted/40"
+                  ? "border-signal-teal/45 bg-signal-teal/8"
                   : "border-border bg-canvas/50"
             }`}
           >
             <div
               className={`flex items-center gap-1.5 text-xs font-medium ${
                 primaryReservation.dispatchedAt
-                  ? "text-teal"
+                  ? "text-status-confirmed-fg"
                   : incident.status === "reserved"
                     ? "text-text-primary"
                     : "text-text-secondary"
@@ -852,14 +852,14 @@ export function FulfilmentResolutionPanel({
               primaryReservation.receivedAt
                 ? "border-border bg-surface"
                 : incident.status === "fulfilment"
-                  ? "border-teal/40 bg-teal-muted/40"
+                  ? "border-signal-teal/45 bg-signal-teal/8"
                   : "border-border bg-canvas/50"
             }`}
           >
             <div
               className={`flex items-center gap-1.5 text-xs font-medium ${
                 primaryReservation.receivedAt
-                  ? "text-teal"
+                  ? "text-status-confirmed-fg"
                   : incident.status === "fulfilment"
                     ? "text-text-primary"
                     : "text-text-secondary"
@@ -887,7 +887,7 @@ export function FulfilmentResolutionPanel({
           <li
             className={`rounded-lg border px-3 py-2 ${
               incident.status === "received"
-                ? "border-teal/40 bg-teal-muted/40"
+                ? "border-signal-teal/45 bg-signal-teal/8"
                 : "border-border bg-canvas/50"
             }`}
           >
@@ -946,7 +946,7 @@ export function FulfilmentResolutionPanel({
                       onClick={() => setArrangement(mode)}
                       className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                         arrangement === mode
-                          ? "border-teal bg-teal-muted text-teal"
+                          ? "border-signal-teal bg-signal-teal/10 text-signal-teal"
                           : "border-border bg-surface text-text-secondary hover:text-text-primary"
                       }`}
                     >
@@ -969,7 +969,7 @@ export function FulfilmentResolutionPanel({
                     value={dispatchNotes}
                     onChange={(e) => setDispatchNotes(e.target.value)}
                     placeholder="e.g., Courier vehicle MH-31 leaving Hingna MIDC gate"
-                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-teal focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-signal-teal focus:outline-none focus:ring-2 focus:ring-signal-teal/20"
                   />
                 </div>
 
@@ -1035,7 +1035,7 @@ export function FulfilmentResolutionPanel({
                     onChange={(e) =>
                       setComponentMatchedConfirmed(e.target.checked)
                     }
-                    className="mt-0.5 h-4 w-4 rounded border-border accent-teal"
+                    className="mt-0.5 h-4 w-4 rounded border-border accent-signal-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal"
                   />
                   <span>
                     Received component matches approved offer (
@@ -1054,7 +1054,7 @@ export function FulfilmentResolutionPanel({
                     onChange={(e) =>
                       setConditionAcceptableConfirmed(e.target.checked)
                     }
-                    className="mt-0.5 h-4 w-4 rounded border-border accent-teal"
+                    className="mt-0.5 h-4 w-4 rounded border-border accent-signal-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal"
                   />
                   <span>
                     Physical condition and packaging are intact and suitable for installation.
@@ -1077,7 +1077,7 @@ export function FulfilmentResolutionPanel({
                     step={1}
                     value={quantityReceivedInput}
                     onChange={(e) => setQuantityReceivedInput(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-xs text-text-primary focus:border-teal focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-xs text-text-primary focus:border-signal-teal focus:outline-none focus:ring-2 focus:ring-signal-teal/20"
                   />
                   {fieldErrors.quantityReceived ? (
                     <p className="mt-1 flex items-center gap-1 text-xs text-status-critical-fg">
@@ -1101,7 +1101,7 @@ export function FulfilmentResolutionPanel({
                     value={receiptNotes}
                     onChange={(e) => setReceiptNotes(e.target.value)}
                     placeholder="e.g., Stores gate pass #418 verified"
-                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-teal focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-signal-teal focus:outline-none focus:ring-2 focus:ring-signal-teal/20"
                   />
                 </div>
 
@@ -1167,7 +1167,7 @@ export function FulfilmentResolutionPanel({
                     onChange={(e) =>
                       setProductionRestoredConfirmed(e.target.checked)
                     }
-                    className="mt-0.5 h-4 w-4 rounded border-border accent-teal"
+                    className="mt-0.5 h-4 w-4 rounded border-border accent-signal-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal"
                   />
                   <span>
                     Replacement part installed on {incident.machineName} and{" "}
@@ -1194,7 +1194,7 @@ export function FulfilmentResolutionPanel({
                     value={restorationNotes}
                     onChange={(e) => setRestorationNotes(e.target.value)}
                     placeholder="e.g., Commissioning run passed under load"
-                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-teal focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-signal-teal focus:outline-none focus:ring-2 focus:ring-signal-teal/20"
                   />
                 </div>
 

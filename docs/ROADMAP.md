@@ -54,7 +54,10 @@
 
 ## Phase 09 — Deployment, Polish & Competition Submission (In Progress)
 
-- **Task 09-01A:** Production Deployment Readiness and Configuration — Complete (`docs/DEPLOYMENT.md`, `NEXT_PUBLIC_CLERK_SIGN_IN_*` alignment in `src/app/layout.tsx`, Evidence Memory restoration vs receipt label separation, closure timing label precision, dev-phase copy cleanup, and single-pass hosted acceptance walkthrough; owner manual Neon/Clerk/Vercel provisioning pending).
-- **Task 09-01B:** Live Production Deployment & Hosted Verification (Pending owner execution).
-- **Task 09-02:** Final Problem Statement Alignment and Product Polish.
-- **Task 09-03:** Demonstration and Submission Preparation.
+- **Task 09-01A:** Production Deployment Readiness and Configuration — Complete (`docs/DEPLOYMENT.md`, `NEXT_PUBLIC_CLERK_SIGN_IN_*` alignment, Evidence Memory restoration vs receipt separation).
+- **Task 09-01B:** Live Production Deployment & Hosted Verification — Initial hosted smoke complete on `b917086`; local `src/proxy.ts` guest bypass fix pending redeploy + owner authenticated acceptance walkthrough.
+- **Task 09-02A:** Production Acceptance & Critical Product Audit — Complete.
+- **Task 09-02B:** Critical Fixes, Industrial Usability & UI/UX Refinement — Complete (undefined Tailwind v4 tokens fixed, guest mobile/paper-inventory polish, Cascade routing summary visibility, Demo Controls timing guidance).
+- **Task 09-02C:** Public Landing & Judge Experience — Complete (`/` Industrial Continuity landing page + static read-only 6-stage `/demo-preview` walkthrough; `/demo` and workspace routes remain protected).
+- **Task 09-02D:** Release Candidate Verification & Feature Freeze — Complete (`276/276` local tests passing; feature freeze active; pending manual deploy + hosted acceptance).
+- **Task 09-03:** Demonstration and Submission Preparation — Next.

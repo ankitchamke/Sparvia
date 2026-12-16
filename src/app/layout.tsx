@@ -14,9 +14,24 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const rawAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+const metadataBase =
+  rawAppUrl && /^https?:\/\//i.test(rawAppUrl)
+    ? new URL(rawAppUrl)
+    : undefined;
+
 export const metadata: Metadata = {
+  metadataBase,
   title: `${FOUNDATION_CONFIG.name} — ${FOUNDATION_CONFIG.tagline}`,
-  description: FOUNDATION_CONFIG.description,
+  description:
+    "Sparvia helps factories find urgently needed spare parts from nearby industrial businesses, confirm availability and coordinate production recovery without requiring digitised inventories.",
+  openGraph: {
+    title: `${FOUNDATION_CONFIG.name} — ${FOUNDATION_CONFIG.tagline}`,
+    description:
+      "Sparvia helps factories find urgently needed spare parts from nearby industrial businesses, confirm availability and coordinate production recovery without requiring digitised inventories.",
+    type: "website",
+    siteName: FOUNDATION_CONFIG.name,
+  },
 };
 
 export default function RootLayout({

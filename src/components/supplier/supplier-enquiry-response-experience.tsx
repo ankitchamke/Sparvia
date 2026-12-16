@@ -570,7 +570,7 @@ export function SupplierEnquiryResponseExperience({
         <PanelHeader>
           <SectionHeader
             title="Can you provide this component?"
-            description="Choose one option below to submit your availability confirmation."
+            description="Check your stock register or physical shelf and choose an option below. No inventory upload is required."
           />
         </PanelHeader>
         <PanelContent className="space-y-4">
@@ -994,15 +994,22 @@ export function SupplierEnquiryResponseExperience({
                           required
                           value={transportCostInr}
                           onChange={(e) => setTransportCostInr(e.target.value)}
-                          placeholder="0 if collection/free"
+                          placeholder="0"
                           className="font-mono"
                           aria-invalid={Boolean(fieldErrors.transportCostInr)}
                           aria-describedby={
                             fieldErrors.transportCostInr
                               ? "transport-cost-inr-err"
-                              : undefined
+                              : "transport-cost-inr-hint"
                           }
                         />
+                        <p
+                          id="transport-cost-inr-hint"
+                          className="text-[11px] text-text-secondary"
+                        >
+                          Enter ₹0 if the part will be collected or delivery is
+                          included.
+                        </p>
                         {fieldErrors.transportCostInr ? (
                           <p
                             id="transport-cost-inr-err"
@@ -1040,17 +1047,27 @@ export function SupplierEnquiryResponseExperience({
                               : "eta-minutes-hint"
                           }
                         />
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          {ETA_PRESETS.map((mins) => (
-                            <button
-                              key={mins}
-                              type="button"
-                              onClick={() => setEtaMinutes(String(mins))}
-                              className="rounded border border-border bg-canvas px-2 py-1 font-mono text-[11px] text-text-secondary hover:bg-surface-muted hover:text-text-primary cursor-pointer"
-                            >
-                              {mins} min
-                            </button>
-                          ))}
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {ETA_PRESETS.map((mins) => {
+                            const isPresetSelected =
+                              etaMinutes.trim() === String(mins);
+                            return (
+                              <button
+                                key={mins}
+                                type="button"
+                                aria-pressed={isPresetSelected}
+                                onClick={() => setEtaMinutes(String(mins))}
+                                className={cn(
+                                  "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border px-3 font-mono text-xs transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal",
+                                  isPresetSelected
+                                    ? "border-signal-teal bg-signal-teal/10 font-semibold text-text-primary"
+                                    : "border-border bg-canvas text-text-secondary hover:bg-surface-muted hover:text-text-primary",
+                                )}
+                              >
+                                {mins} min
+                              </button>
+                            );
+                          })}
                         </div>
                         <p
                           id="eta-minutes-hint"

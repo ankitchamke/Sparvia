@@ -1,14 +1,109 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Phase 04 authentication foundation", () => {
-  test("unauthenticated root redirects to /sign-in", async ({ page }) => {
+test.describe("Phase 04 authentication foundation & public judge entry", () => {
+  test("unauthenticated root renders public landing page and navigates to demo-preview and sign-in", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.stack ?? err.message));
     await page.goto("/");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(
+      page.getByRole("heading", {
+        name: "Find the part. Restart the line.",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("No ERP. No inventory uploads."),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: /Explore Demo/i }).first().click();
+    await expect(page).toHaveURL(/\/demo-preview$/);
+    await expect(
+      page.getByText("Interactive product preview · Illustrative scenario"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Production stopped" }),
+    ).toBeVisible();
+
+    // Step through all 6 stages and restart preview locally
+    await page.getByRole("button", { name: /Find suppliers/i }).click();
+    await expect(
+      page.getByRole("heading", { name: "Progressive Confirmation Cascade" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Review confirmed offers/i }).click();
+    await expect(
+      page.getByRole("heading", { name: "Paper-based supplier participation" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Compare offers/i }).click();
+    await expect(
+      page.getByRole("heading", { name: "Downtime-aware decision" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Secure the component/i }).click();
+    await expect(
+      page.getByRole("heading", {
+        name: "Trusted fulfilment and restoration",
+      }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /See how the network learns/i }).click();
+    await expect(
+      page.getByRole("heading", { name: "Historical Evidence Memory" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: /Restart walkthrough/i }).click();
+    await expect(
+      page.getByRole("heading", { name: "Production stopped" }),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: /Sign In/i }).first().click();
     await expect(page).toHaveURL(/\/sign-in/);
+    expect(pageErrors).toEqual([]);
   });
 
-  test("unauthenticated /operations is protected", async ({ page }) => {
-    await page.goto("/operations");
-    await expect(page).toHaveURL(/\/sign-in/);
+  test("public landing and /demo-preview have no horizontal overflow or console errors across required viewports", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    const viewports = [
+      { width: 1920, height: 1080 },
+      { width: 1440, height: 900 },
+      { width: 1280, height: 800 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+      { width: 360, height: 800 },
+    ];
+
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+
+      for (const path of ["/", "/demo-preview"]) {
+        await page.goto(path);
+        const overflow = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+      }
+    }
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("unauthenticated /operations, /incidents, and /demo are protected", async ({
+    page,
+  }) => {
+    for (const protectedPath of ["/operations", "/incidents", "/demo"]) {
+      await page.goto(protectedPath);
+      await expect(page).toHaveURL(/\/sign-in/);
+    }
   });
 
   test("unauthenticated protected API request returns 401", async ({
