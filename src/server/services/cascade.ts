@@ -1835,11 +1835,19 @@ async function evaluateIncidentCascadeCoreInTx(
     }
   }
 
+  if (
+    updatedIncidentStatus === "review" &&
+    !hasSuitableFreshApprovedOffer
+  ) {
+    updatedIncidentStatus = "sourcing";
+  }
+
   const anyMutated =
     escalatedToWave2 ||
     expiredEnquiriesCount > 0 ||
     expiredWavesCount > 0 ||
-    completedWavesCount > 0;
+    completedWavesCount > 0 ||
+    updatedIncidentStatus !== lockedIncident.status;
 
   let nextVersion = lockedIncident.version;
   if (anyMutated) {

@@ -531,6 +531,7 @@ export interface WorkspaceSubmittedOfferSummary {
   matchType: "exact" | "alternative";
   actualManufacturer: string;
   actualPartNumber: string;
+  technicalSpecs: TechnicalSpecs;
   quantityConfirmed: number;
   unitPricePaise: number;
   transportCostPaise: number;
@@ -540,6 +541,8 @@ export interface WorkspaceSubmittedOfferSummary {
   confirmedAt: Date;
   validUntil: Date;
   reviewStatus: "pending" | "approved" | "rejected";
+  reviewedAt: Date | null;
+  reviewNotes: string | null;
   withdrawnAt: Date | null;
 }
 
@@ -575,6 +578,8 @@ export interface WorkspaceEnquiryItem {
 
 export interface IncidentSourcingState {
   canDiscoverDispatch: boolean;
+  canReviewOffers?: boolean;
+  canCompareOffers?: boolean;
   canUseAcceleratedDemoTiming: boolean;
   candidates: WorkspaceCascadeCandidateItem[];
   wave1: WorkspaceWaveItem | null;
@@ -597,6 +602,7 @@ export interface SerializedSubmittedOfferSummary {
   matchType: "exact" | "alternative";
   actualManufacturer: string;
   actualPartNumber: string;
+  technicalSpecs: TechnicalSpecs;
   quantityConfirmed: number;
   unitPricePaise: number;
   transportCostPaise: number;
@@ -606,6 +612,8 @@ export interface SerializedSubmittedOfferSummary {
   confirmedAt: string;
   validUntil: string;
   reviewStatus: "pending" | "approved" | "rejected";
+  reviewedAt: string | null;
+  reviewNotes: string | null;
   withdrawnAt: string | null;
 }
 
@@ -652,6 +660,8 @@ export interface SerializedWorkspaceWaveItem {
 
 export interface SerializedIncidentSourcingState {
   canDiscoverDispatch: boolean;
+  canReviewOffers?: boolean;
+  canCompareOffers?: boolean;
   canUseAcceleratedDemoTiming: boolean;
   candidates: WorkspaceCascadeCandidateItem[];
   wave1: SerializedWorkspaceWaveItem | null;
@@ -728,6 +738,7 @@ function serializeEnquiryItem(
           ...item.submittedOffer,
           confirmedAt: item.submittedOffer.confirmedAt.toISOString(),
           validUntil: item.submittedOffer.validUntil.toISOString(),
+          reviewedAt: item.submittedOffer.reviewedAt?.toISOString() ?? null,
           withdrawnAt: item.submittedOffer.withdrawnAt?.toISOString() ?? null,
         }
       : null,
@@ -750,8 +761,13 @@ function hydrateEnquiryItem(
     submittedOffer: item.submittedOffer
       ? {
           ...item.submittedOffer,
+          technicalSpecs: item.submittedOffer.technicalSpecs ?? {},
           confirmedAt: new Date(item.submittedOffer.confirmedAt),
           validUntil: new Date(item.submittedOffer.validUntil),
+          reviewedAt: item.submittedOffer.reviewedAt
+            ? new Date(item.submittedOffer.reviewedAt)
+            : null,
+          reviewNotes: item.submittedOffer.reviewNotes ?? null,
           withdrawnAt: item.submittedOffer.withdrawnAt
             ? new Date(item.submittedOffer.withdrawnAt)
             : null,
@@ -773,6 +789,8 @@ export function serializeIncidentWorkspacePatch(
     attention: data.attention,
     sourcing: {
       canDiscoverDispatch: data.sourcing.canDiscoverDispatch,
+      canReviewOffers: data.sourcing.canReviewOffers,
+      canCompareOffers: data.sourcing.canCompareOffers,
       canUseAcceleratedDemoTiming: data.sourcing.canUseAcceleratedDemoTiming,
       candidates: data.sourcing.candidates,
       wave1: serializeWaveItem(data.sourcing.wave1),
@@ -832,6 +850,8 @@ export function applyIncidentWorkspacePatch(
         : current.hasMoreEvents,
     sourcing: {
       canDiscoverDispatch: patch.sourcing.canDiscoverDispatch,
+      canReviewOffers: patch.sourcing.canReviewOffers,
+      canCompareOffers: patch.sourcing.canCompareOffers,
       canUseAcceleratedDemoTiming: patch.sourcing.canUseAcceleratedDemoTiming,
       candidates: patch.sourcing.candidates,
       wave1: hydrateWaveItem(patch.sourcing.wave1),

@@ -96,10 +96,16 @@ export function SourcingCoordinationPanel({
 
   const hasPendingExpiringEnquiries =
     sourcing.wave1Enquiries.some(
-      (e) => e.status === "prepared" || e.status === "awaiting_response",
+      (e) =>
+        e.status === "prepared" ||
+        e.status === "awaiting_response" ||
+        (e.submittedOffer !== null && e.submittedOffer.withdrawnAt === null),
     ) ||
     sourcing.wave2Enquiries.some(
-      (e) => e.status === "prepared" || e.status === "awaiting_response",
+      (e) =>
+        e.status === "prepared" ||
+        e.status === "awaiting_response" ||
+        (e.submittedOffer !== null && e.submittedOffer.withdrawnAt === null),
     );
 
   useEffect(() => {

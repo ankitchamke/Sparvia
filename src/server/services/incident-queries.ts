@@ -459,6 +459,8 @@ export async function getIncidentWorkspaceData(
     ctx.role,
     "enquiries:discover_dispatch",
   );
+  const canReviewOffers = hasPermission(ctx.role, "offers:review");
+  const canCompareOffers = hasPermission(ctx.role, "offers:compare");
   const canUseAcceleratedDemoTiming =
     canDiscoverDispatch && canAccessDemoControls(ctx.clerkUserId, ctx);
 
@@ -473,6 +475,7 @@ export async function getIncidentWorkspaceData(
       matchType: offers.matchType,
       actualManufacturer: offers.actualManufacturer,
       actualPartNumber: offers.actualPartNumber,
+      technicalSpecs: offers.technicalSpecs,
       quantityConfirmed: offers.quantityConfirmed,
       unitPricePaise: offers.unitPricePaise,
       transportCostPaise: offers.transportCostPaise,
@@ -482,6 +485,8 @@ export async function getIncidentWorkspaceData(
       confirmedAt: offers.confirmedAt,
       validUntil: offers.validUntil,
       reviewStatus: offers.reviewStatus,
+      reviewedAt: offers.reviewedAt,
+      reviewNotes: offers.reviewNotes,
       withdrawnAt: offers.withdrawnAt,
     })
     .from(offers)
@@ -613,6 +618,7 @@ export async function getIncidentWorkspaceData(
         matchType: offerRow.matchType,
         actualManufacturer: offerRow.actualManufacturer,
         actualPartNumber: offerRow.actualPartNumber,
+        technicalSpecs: offerRow.technicalSpecs ?? {},
         quantityConfirmed: offerRow.quantityConfirmed,
         unitPricePaise: offerRow.unitPricePaise,
         transportCostPaise: offerRow.transportCostPaise,
@@ -622,6 +628,8 @@ export async function getIncidentWorkspaceData(
         confirmedAt: offerRow.confirmedAt,
         validUntil: offerRow.validUntil,
         reviewStatus: offerRow.reviewStatus,
+        reviewedAt: offerRow.reviewedAt ?? null,
+        reviewNotes: offerRow.reviewNotes ?? null,
         withdrawnAt: offerRow.withdrawnAt,
       });
     }
@@ -801,6 +809,8 @@ export async function getIncidentWorkspaceData(
     hasCreationEvent,
     sourcing: {
       canDiscoverDispatch,
+      canReviewOffers,
+      canCompareOffers,
       canUseAcceleratedDemoTiming,
       candidates,
       wave1,
@@ -840,7 +850,7 @@ export async function getIncidentSourcingSyncDigest(
       candidatesSig: sql<string>`coalesce((select string_agg(cc.supplier_business_id::text || ':' || cc.rank::text || ':' || cc.assigned_wave::text || ':' || case when b.active then '1' else '0' end || ':' || case when exists (select 1 from "business_memberships" bm where bm."workspace_id" = cc."workspace_id" and bm."business_id" = cc."supplier_business_id" and bm."role" = 'operator') then '1' else '0' end, '|' order by cc.rank, cc.supplier_business_id) from "cascade_candidates" cc inner join "businesses" b on b."workspace_id" = cc."workspace_id" and b."id" = cc."supplier_business_id" where cc."workspace_id" = "incidents"."workspace_id" and cc."incident_id" = "incidents"."id"), '')`,
       wavesSig: sql<string>`coalesce((select string_agg(cw.wave_number::text || ':' || cw.status::text, ',' order by cw.wave_number) from "cascade_waves" cw where cw."workspace_id" = "incidents"."workspace_id" and cw."incident_id" = "incidents"."id"), '')`,
       enquiriesSig: sql<string>`coalesce((select string_agg(e.id::text || ':' || e.status::text || ':' || coalesce(e.shared_at::text, '0') || ':' || coalesce(e.opened_at::text, '0') || ':' || coalesce(e.responded_at::text, '0') || ':' || coalesce(e.response_kind::text, '0') || ':' || case when e.expires_at > ${nowIso}::timestamptz then '1' else '0' end, '|' order by e.id) from "enquiries" e where e."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '')`,
-      offersSig: sql<string>`coalesce((select string_agg(o.id::text || ':' || o.review_status::text || ':' || coalesce(o.withdrawn_at::text, '0') || ':' || case when o.valid_until > ${nowIso}::timestamptz then '1' else '0' end, '|' order by o.id) from "offers" o where o."workspace_id" = "incidents"."workspace_id" and o."incident_id" = "incidents"."id"), '')`,
+      offersSig: sql<string>`coalesce((select string_agg(o.id::text || ':' || o.review_status::text || ':' || coalesce(o.reviewed_at::text, '0') || ':' || coalesce(o.withdrawn_at::text, '0') || ':' || case when o.valid_until > ${nowIso}::timestamptz then '1' else '0' end || ':' || case when (${nowIso}::timestamptz + (o.eta_minutes * interval '1 minute')) <= "incidents"."required_by" then '1' else '0' end, '|' order by o.id) from "offers" o where o."workspace_id" = "incidents"."workspace_id" and o."incident_id" = "incidents"."id"), '')`,
       reservationsSig: sql<string>`coalesce((select string_agg(r.id::text || ':' || r.status::text, '|' order by r.id) from "reservations" r where r."workspace_id" = "incidents"."workspace_id" and r."incident_id" = "incidents"."id"), '')`,
       tokensSig: sql<string>`coalesce((select count(*) filter (where gt."purpose" = 'enquiry_response' and gt."revoked_at" is null and gt."used_at" is null and gt."expires_at" > ${nowIso}::timestamptz)::text || ':' || count(*) filter (where gt."purpose" = 'enquiry_response' and gt."revoked_at" is not null)::text || ':' || coalesce(max(gt."created_at")::text, '0') from "guest_tokens" gt inner join "enquiries" e on e."workspace_id" = gt."workspace_id" and e."id" = gt."enquiry_id" where gt."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '0:0:0')`,
       eventsCount: sql<number>`(select count(*)::int from "incident_events" ie where ie."workspace_id" = "incidents"."workspace_id" and ie."incident_id" = "incidents"."id")`,

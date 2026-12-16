@@ -38,11 +38,22 @@
 - **Task 06-06D — Connected Business Network — Registered Supplier Inbox and In-App Notifications:** Implemented and verified (`enquiries:view_assigned` / `enquiries:respond_assigned` RBAC separation, optional server-only `DEMO_SUPPLIER_MEMBERSHIPS` provisioning with live revocation/pruning & Restart Demo archival compatibility, derived `/enquiries` & `/enquiries/[id]` supplier workspace inbox with single shared `SupplierInboxProvider` sidebar badge & live polling, shared transactional `persistSupplierEnquiryResponseInTx` & `recordEnquiryOpenedInTx` alongside `/guest/[token]` with backup token revocation, unified `SupplierEnquiryResponseExperience` UI, and `isRegisteredSupplier` Living Cascade indicators).
 - **Task 06-07 — Final Phase 06 Integration and Security Verification:** Implemented and technically verified, awaiting final owner approval (`resolveAuthorisedMembership` converted strictly read-only alongside `POST /api/demo/supplier-membership`, live `DEMO_SUPPLIER_MEMBERSHIPS` revocation/pruning, `pg@9` single-client concurrent-query warning eliminated in `getIncidentWorkspaceData`, `Cache-Control: no-store` on `POST /api/incidents`, deployment configuration & Phase 07 readiness documented).
 
-## Phase 07 — Technical Review, Offer Comparison, Reservations, Fulfilment & Evidence (Planned Next)
+## Phase 07 — Technical Review, Offer Comparison & Transactional Reservations (In Progress)
 
-- **Recommended Sequence:**
-  1. **Task 07-01:** Human Technical Compatibility Review (`POST /api/offers/[id]/review`, `offers:review`, pending/approved/rejected persistence & post-review cascade evaluation).
-  2. **Task 07-02:** Downtime-Aware Offer Comparison (\(C = (P \times Q) + L + (H \times T / 60)\), `offers:compare`, explicit unavailability of downtime term when null).
-  3. **Task 07-03:** Transactional Single-Hold Reservations & Supplier Decision (`reservations:request`, `reservations_active_incident_uidx`, `reservation_decision` guest token + registered supplier inbox parity, collection window constraints).
-  4. **Task 07-04:** Fulfilment Dispatch, Receipt & Incident Resolution Outcomes (`fulfilment:record_receipt`, `incidents:resolve`, separate lifecycle vs outcome semantics feeding deterministic Category Fulfilment memory).
-  5. **Task 07-05:** Historical Evidence Memory (`/evidence`, evidence audit UI strictly distinguishing historical routing evidence from confirmed stock).
+- **Branch:** `phase/07-review-and-reservations`
+- **Development Feature-Freeze Target:** Evening of 17 December 2026 (demonstration video & Devpost submission planned for 18 December 2026; 19 December 5 PM IST retained as emergency buffer).
+- **Task Sequence:**
+  1. **Task 07-01:** Human Technical Review and Downtime-Aware Offer Comparison (`POST /api/offers/[id]/review`, `offers:review`, `offers:compare`, requested-vs-offered specification check, conditional review notes, \(C = (P \times Q) + L + (H \times T / 60)\) integer paise comparison, dashboard suitability alignment, and post-review cascade evaluation).
+  2. **Task 07-02:** Transactional Reservations and Registered/Guest Supplier Decisions (`reservations:request`, `reservations_active_incident_uidx`, `reservation_decision` guest token fallback + registered supplier inbox parity, collection window constraints, and cascade hold handling).
+  3. **Task 07-03:** Reservation Lifecycle Integration and Verification.
+
+## Phase 08 — Fulfilment, Receipt, Incident Closure & Historical Evidence Memory (Planned)
+
+- **Task 08-01:** Fulfilment, Receipt and Production Restoration (`fulfilment:record_receipt`, `incidents:resolve`, dispatch/receipt lifecycle separated cleanly from resolution outcomes).
+- **Task 08-02:** Historical Evidence Memory and Operational Timing Metrics (`/evidence`, evidence audit UI strictly distinguishing historical routing evidence from confirmed stock, and operational timing metrics).
+
+## Phase 09 — Deployment, Polish & Competition Submission (Planned)
+
+- **Task 09-01:** Deployment and Production Verification.
+- **Task 09-02:** Final Problem Statement Alignment and Product Polish.
+- **Task 09-03:** Demonstration and Submission Preparation.

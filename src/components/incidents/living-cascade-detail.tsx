@@ -72,6 +72,7 @@ function getDetailStatusBadge(node: LivingCascadeNodeModel): {
 export function LivingCascadeDetail({
   node,
   allNodes,
+  effectiveNow,
   canDiscoverDispatch,
   inMemoryLink,
   isIssuing,
@@ -219,56 +220,83 @@ export function LivingCascadeDetail({
           {effectiveStatus === "responded" ? (
             <div className="space-y-3">
               {enquiry.submittedOffer ? (
-                <div className="rounded-lg border border-border bg-canvas/55 p-3.5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-text-primary">
-                      {enquiry.submittedOffer.actualManufacturer} ·{" "}
-                      {enquiry.submittedOffer.actualPartNumber}
-                    </span>
-                    <span className="text-xs font-medium text-status-warning-fg">
-                      {
-                        formatOfferReviewStatusPresentation(
-                          enquiry.submittedOffer.reviewStatus,
-                        ).label
-                      }
-                    </span>
-                  </div>
+                (() => {
+                  const offer = enquiry.submittedOffer;
+                  const reviewPresentation =
+                    formatOfferReviewStatusPresentation(offer.reviewStatus);
+                  const isWithdrawn = offer.withdrawnAt !== null;
+                  const isOfferExpired =
+                    offer.validUntil.getTime() <= effectiveNow.getTime();
+                  const isHistorical = isWithdrawn || isOfferExpired;
+                  const statusToneClass = isHistorical
+                    ? "text-status-critical-fg"
+                    : reviewPresentation.variant === "confirmed"
+                      ? "text-status-confirmed-fg"
+                      : reviewPresentation.variant === "critical"
+                        ? "text-status-critical-fg"
+                        : "text-status-warning-fg";
 
-                  <dl className="grid grid-cols-3 gap-3 border-t border-border/70 pt-2.5 text-xs">
-                    <div>
-                      <dt className="text-[11px] text-text-secondary">Price</dt>
-                      <dd className="mt-0.5 font-mono font-medium text-text-primary">
-                        {formatCurrencyPaiseAsInr(
-                          enquiry.submittedOffer.unitPricePaise,
-                        )}
-                        {enquiry.submittedOffer.transportCostPaise > 0
-                          ? ` + ${formatCurrencyPaiseAsInr(
-                              enquiry.submittedOffer.transportCostPaise,
-                            )}`
-                          : ""}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-text-secondary">ETA</dt>
-                      <dd className="mt-0.5 font-mono font-medium text-text-primary">
-                        {enquiry.submittedOffer.etaMinutes} min
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-text-secondary">
-                        Quantity
-                      </dt>
-                      <dd className="mt-0.5 font-mono font-medium text-text-primary">
-                        {enquiry.submittedOffer.quantityConfirmed}
-                      </dd>
-                    </div>
-                  </dl>
+                  return (
+                    <div className="rounded-lg border border-border bg-canvas/55 p-3.5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-semibold text-text-primary">
+                          {offer.actualManufacturer} · {offer.actualPartNumber}
+                        </span>
+                        <span className={`text-xs font-medium ${statusToneClass}`}>
+                          {isWithdrawn
+                            ? "Offer withdrawn"
+                            : isOfferExpired
+                              ? "Offer expired (historical)"
+                              : reviewPresentation.label}
+                        </span>
+                      </div>
 
-                  <p className="text-[11px] text-text-secondary">
-                    Supplier-reported stock confirmation only — compatibility
-                    review is required prior to reservation.
-                  </p>
-                </div>
+                      <dl className="grid grid-cols-3 gap-3 border-t border-border/70 pt-2.5 text-xs">
+                        <div>
+                          <dt className="text-[11px] text-text-secondary">
+                            Price
+                          </dt>
+                          <dd className="mt-0.5 font-mono font-medium text-text-primary">
+                            {formatCurrencyPaiseAsInr(offer.unitPricePaise)}
+                            {offer.transportCostPaise > 0
+                              ? ` + ${formatCurrencyPaiseAsInr(
+                                  offer.transportCostPaise,
+                                )}`
+                              : ""}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] text-text-secondary">
+                            ETA
+                          </dt>
+                          <dd className="mt-0.5 font-mono font-medium text-text-primary">
+                            {offer.etaMinutes} min
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] text-text-secondary">
+                            Quantity
+                          </dt>
+                          <dd className="mt-0.5 font-mono font-medium text-text-primary">
+                            {offer.quantityConfirmed}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <p className="text-[11px] text-text-secondary">
+                        {isWithdrawn
+                          ? "Historical stock confirmation withdrawn by supplier; not currently reservable."
+                          : isOfferExpired
+                            ? "Historical stock confirmation has expired and is no longer reservable."
+                            : offer.reviewStatus === "approved"
+                              ? "Technical compatibility approved. Check operational suitability and combined cost below."
+                              : offer.reviewStatus === "rejected"
+                                ? "Marked technically incompatible during operator review."
+                                : "Supplier-reported stock confirmation only — compatibility review is required prior to reservation."}
+                      </p>
+                    </div>
+                  );
+                })()
               ) : (
                 <p className="text-xs text-text-secondary">
                   Supplier reported no available component matching this request.
@@ -534,9 +562,19 @@ export function LivingCascadeDetail({
                   </dd>
                 </div>
               </dl>
+              {enquiry.submittedOffer.reviewNotes ? (
+                <p className="text-xs text-text-secondary">
+                  <span className="font-medium text-text-primary">
+                    Review note:
+                  </span>{" "}
+                  {enquiry.submittedOffer.reviewNotes}
+                </p>
+              ) : null}
               {enquiry.responseNotes ? (
                 <p className="text-xs text-text-secondary">
-                  <span className="font-medium text-text-primary">Notes:</span>{" "}
+                  <span className="font-medium text-text-primary">
+                    Supplier notes:
+                  </span>{" "}
                   {enquiry.responseNotes}
                 </p>
               ) : null}

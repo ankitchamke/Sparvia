@@ -58,8 +58,12 @@ export function getIncidentSignalColumns(nowIso: string) {
         where o."workspace_id" = "incidents"."workspace_id"
           and o."incident_id" = "incidents"."id"
           and o."review_status" = 'approved'
+          and o."physical_stock_confirmed" = true
           and o."withdrawn_at" is null
           and o."valid_until" > ${nowIso}::timestamptz
+          and o."quantity_confirmed" >= "incidents"."quantity"
+          and (o."match_type" = 'exact' or "incidents"."accept_alternatives" = true)
+          and (${nowIso}::timestamptz + (o."eta_minutes" * interval '1 minute')) <= "incidents"."required_by"
       )`,
     pendingUnexpiredReservationsCount: sql<number>`(
         select count(*)::int from "reservations" r
@@ -295,9 +299,18 @@ export async function getOperationsDashboardData(
               select 1 from "offers" o
               where o."workspace_id" = "incidents"."workspace_id"
                 and o."incident_id" = "incidents"."id"
-                and o."review_status" in ('pending', 'approved')
                 and o."withdrawn_at" is null
                 and o."valid_until" > ${nowIso}::timestamptz
+                and (
+                  o."review_status" = 'pending'
+                  or (
+                    o."review_status" = 'approved'
+                    and o."physical_stock_confirmed" = true
+                    and o."quantity_confirmed" >= "incidents"."quantity"
+                    and (o."match_type" = 'exact' or "incidents"."accept_alternatives" = true)
+                    and (${nowIso}::timestamptz + (o."eta_minutes" * interval '1 minute')) <= "incidents"."required_by"
+                  )
+                )
             )
             or (
               "incidents"."status" = 'sourcing'

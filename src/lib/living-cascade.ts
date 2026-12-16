@@ -223,6 +223,57 @@ export interface LivingCascadeNetworkModel {
   hasActiveSignalMotion: boolean;
 }
 
+function resolveOfferNodePresentation(params: {
+  responseKind: "exact" | "alternative";
+  offer: WorkspaceEnquiryItem["submittedOffer"];
+  now: Date;
+}): { statusLabel: string; secondaryHint: string } {
+  const { responseKind, offer, now } = params;
+  const isAlternative = responseKind === "alternative";
+
+  if (!offer) {
+    return {
+      statusLabel: isAlternative ? "Alternative offered" : "Stock confirmed",
+      secondaryHint: "Review pending",
+    };
+  }
+
+  if (offer.withdrawnAt !== null) {
+    return {
+      statusLabel: "Offer withdrawn",
+      secondaryHint: "Supplier withdrew offer",
+    };
+  }
+
+  if (offer.validUntil.getTime() <= now.getTime()) {
+    return {
+      statusLabel: "Offer expired",
+      secondaryHint: "Historical confirmation expired",
+    };
+  }
+
+  if (offer.reviewStatus === "approved") {
+    return {
+      statusLabel: isAlternative
+        ? "Alternative approved"
+        : "Compatibility approved",
+      secondaryHint: `Approved · ${offer.etaMinutes} min`,
+    };
+  }
+
+  if (offer.reviewStatus === "rejected") {
+    return {
+      statusLabel: isAlternative ? "Alternative rejected" : "Review rejected",
+      secondaryHint: `Not compatible · ${offer.etaMinutes} min`,
+    };
+  }
+
+  return {
+    statusLabel: isAlternative ? "Alternative offered" : "Stock confirmed",
+    secondaryHint: `Review pending · ${offer.etaMinutes} min`,
+  };
+}
+
 /**
  * Projects persisted candidates, waves, enquiries, and transient in-memory link
  * readiness into an accessible node/boundary view model without inventing state.
@@ -295,8 +346,15 @@ export function buildLivingCascadeModel({
       (effectiveStatus === "prepared" || effectiveStatus === "awaiting_response");
 
     if (effectiveStatus === "responded") {
-      if (enquiry.responseKind === "exact") {
-        const reviewStatus = enquiry.submittedOffer?.reviewStatus ?? "pending";
+      if (
+        enquiry.responseKind === "exact" ||
+        enquiry.responseKind === "alternative"
+      ) {
+        const offerSummary = resolveOfferNodePresentation({
+          responseKind: enquiry.responseKind,
+          offer: enquiry.submittedOffer,
+          now,
+        });
         return {
           supplierBusinessId: candidate.supplierBusinessId,
           supplierName: candidate.supplierName,
@@ -312,42 +370,12 @@ export function buildLivingCascadeModel({
           candidate,
           enquiry,
           effectiveEnquiryStatus: effectiveStatus,
-          visualState: "responded_exact",
-          statusLabel:
-            reviewStatus === "rejected" ? "Review rejected" : "Stock confirmed",
-          secondaryHint: enquiry.submittedOffer
-            ? `${reviewStatus === "approved" ? "Approved" : reviewStatus === "rejected" ? "Not compatible" : "Review pending"} · ${enquiry.submittedOffer.etaMinutes} min`
-            : "Review pending",
-          isWave1StillValidDuringWave2: false,
-          isAwaitingPulse: false,
-        };
-      }
-
-      if (enquiry.responseKind === "alternative") {
-        const reviewStatus = enquiry.submittedOffer?.reviewStatus ?? "pending";
-        return {
-          supplierBusinessId: candidate.supplierBusinessId,
-          supplierName: candidate.supplierName,
-          businessType: candidate.businessType,
-          industrialArea: candidate.industrialArea,
-          city: candidate.city,
-          rank: candidate.rank,
-          assignedWave,
-          score: candidate.score,
-          routingReasons: candidate.routingReasons,
-          isActiveSupplier: candidate.isActiveSupplier,
-          isRegisteredSupplier,
-          candidate,
-          enquiry,
-          effectiveEnquiryStatus: effectiveStatus,
-          visualState: "responded_alternative",
-          statusLabel:
-            reviewStatus === "rejected"
-              ? "Alternative rejected"
-              : "Alternative offered",
-          secondaryHint: enquiry.submittedOffer
-            ? `${reviewStatus === "approved" ? "Approved" : reviewStatus === "rejected" ? "Not compatible" : "Review pending"} · ${enquiry.submittedOffer.etaMinutes} min`
-            : "Review pending",
+          visualState:
+            enquiry.responseKind === "exact"
+              ? "responded_exact"
+              : "responded_alternative",
+          statusLabel: offerSummary.statusLabel,
+          secondaryHint: offerSummary.secondaryHint,
           isWave1StillValidDuringWave2: false,
           isAwaitingPulse: false,
         };

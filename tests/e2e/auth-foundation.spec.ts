@@ -43,6 +43,7 @@ test.describe("Phase 04 authentication foundation", () => {
       `/api/enquiries/${sampleId}/share`,
       `/api/enquiries/${sampleId}/open`,
       `/api/enquiries/${sampleId}/respond`,
+      `/api/offers/${sampleId}/review`,
     ];
 
     for (const endpoint of protectedEndpoints) {

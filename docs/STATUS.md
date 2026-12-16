@@ -1,9 +1,22 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 06 — Task 06-07 (Final Phase 06 Integration and Security Verification)
-- **Phase Status:** Phase 06 (Tasks 06-01 through 06-07) implemented and technically verified, awaiting final owner approval prior to Phase 07
-- **Active Branch:** Phase 06 implementation branch (manually managed by the project owner)
+- **Current Phase:** Phase 07 — Task 07-01 (Human Technical Review and Downtime-Aware Offer Comparison)
+- **Phase Status:** Task 07-01 implemented and technically verified on `phase/07-review-and-reservations` (awaiting owner verification before Task 07-02)
+- **Active Branch:** `phase/07-review-and-reservations` (manually managed by the project owner)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
+
+## Task 07-01 Summary (Human Technical Review & Downtime-Aware Offer Comparison)
+
+- **Technical Review Domain & Endpoint ([src/lib/offer-review.ts](file:///d:/Projects/Sparvia/src/lib/offer-review.ts), [src/server/services/offer-review.ts](file:///d:/Projects/Sparvia/src/server/services/offer-review.ts), [src/app/api/offers/[id]/review/route.ts](file:///d:/Projects/Sparvia/src/app/api/offers/[id]/review/route.ts)):**
+  - Implemented `POST /api/offers/[id]/review` enforcing `assertSameOrigin`, verified Clerk auth, `offers:review`, requesting-business ownership (`requestingBusinessId === ctx.businessId`), unarchived workspace & active business checks, strict `OfferReviewInputSchema`, conditional review notes (required for rejection and alternative approvals; optional for exact matches), alternative-policy enforcement, and `Cache-Control: no-store`.
+  - Acquires canonical row locks (`incidents -> enquiries -> offers`) prior to capturing post-lock server `now`, blocks expired/withdrawn/unconfirmed-stock/held-reservation reviews, keeps repeated identical `(decision, reviewNotes)` calls idempotent without duplicate `"offer_reviewed"` events, permits reconsideration before an active reservation exists, synchronises `incidents.status` between `"sourcing"` and `"review"` strictly via `isOfferSuitableFreshApproved`, and triggers post-commit `evaluateIncidentCascadeSystem` when zero suitable approved offers remain.
+- **Downtime-Aware Cost Comparison & Suitability Parity ([src/lib/offer-comparison.ts](file:///d:/Projects/Sparvia/src/lib/offer-comparison.ts), [src/server/services/operations-dashboard.ts](file:///d:/Projects/Sparvia/src/server/services/operations-dashboard.ts), [src/server/services/cascade.ts](file:///d:/Projects/Sparvia/src/server/services/cascade.ts)):**
+  - Implemented checked-integer `BigInt`-guarded paise calculation \(C = (P \times Q) + L + \lfloor (H \times T) / 60 \rfloor\), keeping `downtimeRatePaise === null` distinct from explicit `0` without assigning combined-total recommendations when downtime rate is unavailable.
+  - Enforced unified suitability parity (`physical_stock_confirmed`, `quantity_confirmed >= quantity`, `accept_alternatives`, and `now + eta_minutes <= required_by`) across cascade escalation, `operations-dashboard.ts` (`approvedFreshOffersCount` & `actionableScopeWhere`), offer comparison, and `"review" -> "sourcing"` expiry reversion in `evaluateIncidentCascadeCoreInTx`.
+- **Workspace Projection, Live Expiry Sync & Minimal UI ([src/server/services/incident-queries.ts](file:///d:/Projects/Sparvia/src/server/services/incident-queries.ts), [src/components/incidents/offer-review-comparison-panel.tsx](file:///d:/Projects/Sparvia/src/components/incidents/offer-review-comparison-panel.tsx), [src/components/incidents/live-incident-workspace.tsx](file:///d:/Projects/Sparvia/src/components/incidents/live-incident-workspace.tsx), [src/components/incidents/living-cascade-detail.tsx](file:///d:/Projects/Sparvia/src/components/incidents/living-cascade-detail.tsx)):**
+  - Projected `technicalSpecs`, `reviewedAt`, and `reviewNotes` (omitting Clerk `reviewedBy`) through SSR and polling patches, added `reviewed_at` and arrival-deadline bits to `getIncidentSourcingSyncDigest`, added visibility-aware expiry-boundary evaluation in `LiveIncidentWorkspace`, updated Living Cascade review/expiry labels (`src/lib/living-cascade.ts`), and integrated a responsive inline review & cost comparison panel without placeholder reservation buttons.
+- **Deferred Beyond Task 07-01:**
+  - Task 07-02 (Transactional single-hold reservations, `reservation_decision` tokens & supplier inbox/guest decisions), Task 07-03 (Reservation lifecycle integration & verification), Phase 08 (Fulfilment/Receipt/Resolution & Historical Evidence Memory `/evidence`), and Phase 09 (Deployment, polish & submission prep).
 
 ## Task 06-07 Summary (Final Phase 06 Integration & Security Verification)
 
