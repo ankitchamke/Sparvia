@@ -29,36 +29,61 @@ Create a dedicated clean **Neon branch** (for example `production-demo` forked c
 
 ## 3. Database Migration & Verification Commands
 
-Run Drizzle migrations **manually** from a trusted local shell pointing temporarily at the clean hosted `DATABASE_URL_UNPOOLED` (do not put automatic migrations into Vercel's `build` command so concurrent builds cannot race schema locks):
+Run Drizzle migrations **manually** from a trusted local shell pointing temporarily at the clean hosted `sparvia_demo` branch direct URL (`production-demo` — never put automatic migrations into Vercel's `build` command).
+
+> **Important `@next/env` Precedence & Fallback Warning:** [drizzle.config.ts](file:///d:/Projects/Sparvia/drizzle.config.ts) invokes `@next/env`'s `loadEnvConfig(process.cwd())`. If `DATABASE_URL_UNPOOLED` is unset, Drizzle **silently falls back to `.env.local`** (`neondb`), and if `$env:DATABASE_URL_UNPOOLED` is left as an empty string `""` (e.g., from an unsuccessful `Read-Host`), Drizzle receives an empty URL. Always enter the rotated `sparvia_demo` direct connection string securely using `Read-Host -AsSecureString` + `NetworkCredential` and run the preflight check below **before** `npm run db:migrate`:
 
 ```powershell
 # 1. Verify Drizzle schema snapshot consistency locally
 npm run db:check
 
-# 2. Point temporary shell variable ONLY at the clean deployment direct URL (do not save to .env.local!)
-$env:DATABASE_URL_UNPOOLED = "postgres://<role>:<password>@<clean-deploy-direct-host>/<db>?sslmode=verify-full"
+# 2. Prompt privately for the rotated direct URL (never echoed to screen or saved to .env.local)
+$sec = Read-Host "Paste rotated sparvia_demo DATABASE_URL_UNPOOLED" -AsSecureString
+$env:DATABASE_URL_UNPOOLED = [System.Net.NetworkCredential]::new("", $sec).Password
 
-# 3. Apply committed migration (drizzle/0000_curious_maddog.sql)
+# 3. Safe preflight check: refuses empty, pooler, insecure TLS, or non-sparvia_demo databases
+@'
+const { Client } = require("pg");
+(async () => {
+  const raw = process.env.DATABASE_URL_UNPOOLED?.trim();
+  if (!raw) throw new Error("DATABASE_URL_UNPOOLED is empty.");
+  const u = new URL(raw);
+  if (u.hostname.includes("-pooler.")) throw new Error("Expected direct (non-pooler) URL for migrations.");
+  if (!u.searchParams.get("sslmode")) throw new Error("Missing explicit sslmode TLS parameter.");
+  const c = new Client({ connectionString: raw });
+  await c.connect();
+  const r = await c.query("SELECT current_database() AS db, (SELECT count(*)::int FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE') AS public_tables");
+  console.log(r.rows[0]);
+  if (r.rows[0].db !== "sparvia_demo") throw new Error(`Wrong database: ${r.rows[0].db}`);
+  await c.end();
+})();
+'@ | node -
+
+# 4. Only if step 3 printed { db: 'sparvia_demo', public_tables: 0 }: apply initial migration
 npm run db:migrate
 
-# 4. Verify all twelve tables exist and incidents is clean (0 rows)
+# 5. Read-only post-migration verification: 12 tables, Drizzle migration row, enums, 0 incidents/workspaces
 @'
 const { Client } = require("pg");
 (async () => {
   const c = new Client({ connectionString: process.env.DATABASE_URL_UNPOOLED });
   await c.connect();
   const tables = await c.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name");
-  const inc = await c.query("SELECT count(*)::int AS incident_count FROM incidents");
-  console.log({ tables: tables.rows.map(r => r.table_name), ...inc.rows[0] });
+  const enums = await c.query("SELECT count(*)::int AS enum_count FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace WHERE t.typtype = 'e' AND n.nspname = 'public'");
+  const mig = await c.query("SELECT id, hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id");
+  const counts = await c.query("SELECT (SELECT count(*)::int FROM workspaces) AS workspaces, (SELECT count(*)::int FROM incidents) AS incidents");
+  const dbRow = await c.query("SELECT current_database() AS db");
+  console.log({ currentDatabase: dbRow.rows[0].db, publicTables: tables.rows.map(r => r.table_name), enumCount: enums.rows[0].enum_count, migrationsCount: mig.rowCount, ...counts.rows[0] });
   await c.end();
 })();
 '@ | node -
 
-# 5. Clear temporary shell variable immediately
-Remove-Item Env:DATABASE_URL_UNPOOLED
+# 6. Clear temporary shell variables immediately so local dev environment stays clean
+Remove-Item Env:DATABASE_URL_UNPOOLED -ErrorAction SilentlyContinue
+$sec = $null
 ```
 
-Expected 12 tables: `business_capabilities`, `business_memberships`, `businesses`, `cascade_candidates`, `cascade_waves`, `enquiries`, `guest_tokens`, `incident_events`, `incidents`, `offers`, `reservations`, `workspaces`. Development incidents (`SP-W763A7`, `SP-722NQM`) remain untouched on your separate dev Neon branch.
+Expected 12 tables: `business_capabilities`, `business_memberships`, `businesses`, `cascade_candidates`, `cascade_waves`, `enquiries`, `guest_tokens`, `incident_events`, `incidents`, `offers`, `reservations`, `workspaces`. Development incidents (`SP-W763A7`, `SP-722NQM`) remain untouched on your separate dev Neon branch (`neondb`).
 
 ---
 
@@ -90,7 +115,7 @@ Verified against official Clerk deployment rules: **Clerk Production instances (
 | Variable | Req | Visibility | Timing | Expected Format / Value | Where to Obtain | Local vs Hosted Difference |
 |---|---|---|---|---|---|---|
 | `DATABASE_URL` | **Required** | Server-only | Runtime | `postgresql://...pooler...?sslmode=verify-full` | Neon Console (Pooled string) | Hosted must use clean deployment branch |
-| `DATABASE_URL_UNPOOLED` | **Required** | Server / Migration CLI | Migration CLI (Runtime schema parity) | `postgresql://...direct...?sslmode=verify-full` | Neon Console (Direct unpooled string) | Hosted must use clean deployment branch |
+| `DATABASE_URL_UNPOOLED` | **Migration CLI Only** | Server / Migration CLI | Local migration CLI (not needed on Vercel runtime) | `postgresql://...direct...?sslmode=verify-full` | Neon Console (Direct unpooled string) | Required locally when running `npm run db:migrate`; omit on Vercel runtime |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | **Required** | **Public (`NEXT_PUBLIC_`)** | **Build + Runtime** | `pk_live_...` (custom domain) or `pk_test_...` (`vercel.app`) | Clerk Dashboard → API Keys | Distinct if using Production vs Dev Clerk |
 | `CLERK_SECRET_KEY` | **Required** | Server-only | Runtime | `sk_live_...` or `sk_test_...` | Clerk Dashboard → API Keys | Distinct if using Production vs Dev Clerk |
 | `NEXT_PUBLIC_APP_URL` | **Required (Hosted)** | **Public (`NEXT_PUBLIC_`)** | **Build + Runtime** | Canonical `https://...` URL, **no trailing slash** | Vercel Domain Settings | Local empty/`http://localhost:3000`; Hosted exact `https://...` |
