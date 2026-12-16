@@ -609,11 +609,20 @@ export interface WorkspaceReservationItem {
   canCancel: boolean;
 }
 
+export interface WorkspaceFulfilmentDetails {
+  arrangement: "collection" | "delivery" | null;
+  dispatchNotes: string | null;
+  quantityReceived: number | null;
+  receiptNotes: string | null;
+}
+
 export interface IncidentSourcingState {
   canDiscoverDispatch: boolean;
   canReviewOffers?: boolean;
   canCompareOffers?: boolean;
   canRequestReservation?: boolean;
+  canRecordFulfilment?: boolean;
+  canResolveIncident?: boolean;
   canUseAcceleratedDemoTiming: boolean;
   candidates: WorkspaceCascadeCandidateItem[];
   wave1: WorkspaceWaveItem | null;
@@ -621,6 +630,7 @@ export interface IncidentSourcingState {
   wave1Enquiries: WorkspaceEnquiryItem[];
   wave2Enquiries: WorkspaceEnquiryItem[];
   reservations?: WorkspaceReservationItem[];
+  fulfilmentDetails?: WorkspaceFulfilmentDetails | null;
   actions: WorkspaceCascadeActions;
   staleWave1Candidates: boolean;
   overallSourcingEndsAt: Date | null;
@@ -730,6 +740,8 @@ export interface SerializedIncidentSourcingState {
   canReviewOffers?: boolean;
   canCompareOffers?: boolean;
   canRequestReservation?: boolean;
+  canRecordFulfilment?: boolean;
+  canResolveIncident?: boolean;
   canUseAcceleratedDemoTiming: boolean;
   candidates: WorkspaceCascadeCandidateItem[];
   wave1: SerializedWorkspaceWaveItem | null;
@@ -737,6 +749,7 @@ export interface SerializedIncidentSourcingState {
   wave1Enquiries: SerializedWorkspaceEnquiryItem[];
   wave2Enquiries: SerializedWorkspaceEnquiryItem[];
   reservations?: SerializedWorkspaceReservationItem[];
+  fulfilmentDetails?: WorkspaceFulfilmentDetails | null;
   actions: WorkspaceCascadeActions;
   staleWave1Candidates: boolean;
   overallSourcingEndsAt: string | null;
@@ -753,6 +766,7 @@ export interface SerializedIncidentWorkspacePatch {
   incidentStatus: IncidentStatus;
   resolutionOutcome: IncidentResolutionOutcome | null;
   resolvedAt: string | null;
+  resolutionNotes?: string | null;
   version: number;
   updatedAt: string;
   attention: AttentionClassification;
@@ -901,6 +915,7 @@ export function serializeIncidentWorkspacePatch(
     incidentStatus: data.incident.status,
     resolutionOutcome: data.incident.resolutionOutcome,
     resolvedAt: data.incident.resolvedAt?.toISOString() ?? null,
+    resolutionNotes: data.incident.resolutionNotes,
     version: data.incident.version,
     updatedAt: data.incident.updatedAt.toISOString(),
     attention: data.attention,
@@ -909,6 +924,8 @@ export function serializeIncidentWorkspacePatch(
       canReviewOffers: data.sourcing.canReviewOffers,
       canCompareOffers: data.sourcing.canCompareOffers,
       canRequestReservation: data.sourcing.canRequestReservation,
+      canRecordFulfilment: data.sourcing.canRecordFulfilment,
+      canResolveIncident: data.sourcing.canResolveIncident,
       canUseAcceleratedDemoTiming: data.sourcing.canUseAcceleratedDemoTiming,
       candidates: data.sourcing.candidates,
       wave1: serializeWaveItem(data.sourcing.wave1),
@@ -918,6 +935,7 @@ export function serializeIncidentWorkspacePatch(
       reservations: (data.sourcing.reservations ?? []).map(
         serializeReservationItem,
       ),
+      fulfilmentDetails: data.sourcing.fulfilmentDetails ?? null,
       actions: data.sourcing.actions,
       staleWave1Candidates: data.sourcing.staleWave1Candidates,
       overallSourcingEndsAt:
@@ -959,6 +977,10 @@ export function applyIncidentWorkspacePatch(
       status: patch.incidentStatus,
       resolutionOutcome: patch.resolutionOutcome,
       resolvedAt: patch.resolvedAt ? new Date(patch.resolvedAt) : null,
+      resolutionNotes:
+        patch.resolutionNotes !== undefined
+          ? patch.resolutionNotes
+          : current.incident.resolutionNotes,
       version: patch.version,
       updatedAt: new Date(patch.updatedAt),
     },
@@ -974,6 +996,8 @@ export function applyIncidentWorkspacePatch(
       canReviewOffers: patch.sourcing.canReviewOffers,
       canCompareOffers: patch.sourcing.canCompareOffers,
       canRequestReservation: patch.sourcing.canRequestReservation,
+      canRecordFulfilment: patch.sourcing.canRecordFulfilment,
+      canResolveIncident: patch.sourcing.canResolveIncident,
       canUseAcceleratedDemoTiming: patch.sourcing.canUseAcceleratedDemoTiming,
       candidates: patch.sourcing.candidates,
       wave1: hydrateWaveItem(patch.sourcing.wave1),
@@ -983,6 +1007,7 @@ export function applyIncidentWorkspacePatch(
       reservations: (patch.sourcing.reservations ?? []).map(
         hydrateReservationItem,
       ),
+      fulfilmentDetails: patch.sourcing.fulfilmentDetails ?? null,
       actions: patch.sourcing.actions,
       staleWave1Candidates: patch.sourcing.staleWave1Candidates,
       overallSourcingEndsAt: patch.sourcing.overallSourcingEndsAt

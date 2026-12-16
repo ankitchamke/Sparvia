@@ -83,10 +83,14 @@ interface RawAssignedReservationRow {
   requestedAt: Date;
   decisionDeadline: Date;
   acceptedAt: Date | null;
+  dispatchedAt: Date | null;
+  receivedAt: Date | null;
   collectionWindowStart: Date | null;
   collectionWindowEnd: Date | null;
   incidentReference: string;
   incidentStatus: string;
+  resolutionOutcome: string | null;
+  resolvedAt: Date | null;
   incidentVersion: number;
   componentName: string;
   urgency: "normal" | "critical";
@@ -159,9 +163,13 @@ function buildInboxSyncDigest(
         classification.effectiveStatus,
         resRow.decisionDeadline.toISOString(),
         resRow.acceptedAt?.toISOString() ?? "",
+        resRow.dispatchedAt?.toISOString() ?? "",
+        resRow.receivedAt?.toISOString() ?? "",
         resRow.offerValidUntil.toISOString(),
         resRow.offerWithdrawnAt?.toISOString() ?? "",
         resRow.incidentStatus,
+        resRow.resolutionOutcome ?? "",
+        resRow.resolvedAt?.toISOString() ?? "",
         String(resRow.incidentVersion),
       ].join("|"),
     );
@@ -251,10 +259,14 @@ async function queryAssignedReservationRows(
       requestedAt: reservations.requestedAt,
       decisionDeadline: reservations.decisionDeadline,
       acceptedAt: reservations.acceptedAt,
+      dispatchedAt: reservations.dispatchedAt,
+      receivedAt: reservations.receivedAt,
       collectionWindowStart: reservations.collectionWindowStart,
       collectionWindowEnd: reservations.collectionWindowEnd,
       incidentReference: incidents.reference,
       incidentStatus: incidents.status,
+      resolutionOutcome: incidents.resolutionOutcome,
+      resolvedAt: incidents.resolvedAt,
       incidentVersion: incidents.version,
       componentName: incidents.componentName,
       urgency: incidents.urgency,
@@ -420,9 +432,14 @@ function buildInboxClassificationSummary(
         requestedAt: resRow.requestedAt.toISOString(),
         decisionDeadline: resRow.decisionDeadline.toISOString(),
         acceptedAt: resRow.acceptedAt?.toISOString() ?? null,
+        dispatchedAt: resRow.dispatchedAt?.toISOString() ?? null,
+        receivedAt: resRow.receivedAt?.toISOString() ?? null,
         collectionWindowStart:
           resRow.collectionWindowStart?.toISOString() ?? null,
         collectionWindowEnd: resRow.collectionWindowEnd?.toISOString() ?? null,
+        isNetworkFulfilmentCompleted:
+          resRow.incidentStatus === "resolved" &&
+          resRow.resolutionOutcome === "resolved_through_network",
       };
     },
   );

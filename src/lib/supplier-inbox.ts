@@ -74,8 +74,11 @@ export interface SupplierReservationInboxItemDto {
   requestedAt: string;
   decisionDeadline: string;
   acceptedAt: string | null;
+  dispatchedAt?: string | null;
+  receivedAt?: string | null;
   collectionWindowStart: string | null;
   collectionWindowEnd: string | null;
+  isNetworkFulfilmentCompleted?: boolean;
 }
 
 export interface SupplierReservationInboxCounts {

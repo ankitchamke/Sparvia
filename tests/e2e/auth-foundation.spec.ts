@@ -48,6 +48,9 @@ test.describe("Phase 04 authentication foundation", () => {
       `/api/reservations/${sampleId}/link`,
       `/api/reservations/${sampleId}/decision`,
       `/api/reservations/${sampleId}/cancel`,
+      `/api/reservations/${sampleId}/fulfilment`,
+      `/api/incidents/${sampleId}/resolve`,
+      `/api/incidents/${sampleId}/cancel`,
     ];
 
     for (const endpoint of protectedEndpoints) {
