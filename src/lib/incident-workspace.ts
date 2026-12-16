@@ -5,6 +5,7 @@ import type {
   WorkspaceCascadeActions,
 } from "@/lib/cascade";
 import { ELECTRICAL_PHASE_OPTIONS, formatPaiseAsInr } from "@/lib/incidents";
+import type { IncidentOperationalMetrics } from "@/lib/operational-metrics";
 import type {
   AttentionClassification,
   EventActorType,
@@ -770,6 +771,7 @@ export interface SerializedIncidentWorkspacePatch {
   version: number;
   updatedAt: string;
   attention: AttentionClassification;
+  operationalMetrics?: IncidentOperationalMetrics;
   sourcing: SerializedIncidentSourcingState;
   recentEvents?: Array<{
     id: string;
@@ -919,6 +921,7 @@ export function serializeIncidentWorkspacePatch(
     version: data.incident.version,
     updatedAt: data.incident.updatedAt.toISOString(),
     attention: data.attention,
+    operationalMetrics: data.operationalMetrics,
     sourcing: {
       canDiscoverDispatch: data.sourcing.canDiscoverDispatch,
       canReviewOffers: data.sourcing.canReviewOffers,
@@ -985,6 +988,8 @@ export function applyIncidentWorkspacePatch(
       updatedAt: new Date(patch.updatedAt),
     },
     attention: patch.attention,
+    operationalMetrics:
+      patch.operationalMetrics ?? current.operationalMetrics,
     events: nextEvents,
     totalEventsCount: nextTotalEvents,
     hasMoreEvents:
@@ -1041,5 +1046,6 @@ export interface IncidentWorkspaceData {
   timelineTotalPages: number;
   timelineOffset: number;
   hasCreationEvent: boolean;
+  operationalMetrics?: IncidentOperationalMetrics;
   sourcing: IncidentSourcingState;
 }

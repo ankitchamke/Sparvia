@@ -274,6 +274,7 @@ export function IncidentWorkspaceView({
               incident={incident}
               reservations={data.sourcing.reservations ?? []}
               fulfilmentDetails={data.sourcing.fulfilmentDetails}
+              operationalMetrics={data.operationalMetrics}
               generatedAtIso={generatedAtIso}
               canRecordFulfilment={data.sourcing.canRecordFulfilment ?? false}
               canResolveIncident={data.sourcing.canResolveIncident ?? false}
@@ -358,6 +359,7 @@ export function IncidentWorkspaceView({
               incident={incident}
               reservations={data.sourcing.reservations ?? []}
               fulfilmentDetails={data.sourcing.fulfilmentDetails}
+              operationalMetrics={data.operationalMetrics}
               generatedAtIso={generatedAtIso}
               canRecordFulfilment={data.sourcing.canRecordFulfilment ?? false}
               canResolveIncident={data.sourcing.canResolveIncident ?? false}

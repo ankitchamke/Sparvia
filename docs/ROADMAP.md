@@ -47,10 +47,10 @@
   2. **Task 07-02 — Transactional Reservations and Registered/Guest Supplier Decisions:** Implemented and verified (`POST /api/incidents/[id]/reservations`, `reservations:request`, `reservations:decide_assigned`, `reservations_active_incident_uidx`, `reservation_decision` tokens on `/guest/reservations/[token]` + registered supplier inbox parity on `/enquiries/reservations/[id]`, requester cancellation, offer-backed expiry & accepted-hold immunity, Living Cascade hold states, and `OfferReviewComparisonPanel` hold workflows).
   3. **Task 07-03 — Reservation Lifecycle Integration and Final Phase 07 Verification:** Implemented and verified (reconciled declined-hold offer disqualification across suitability/comparison/dashboard/Wave 2 escalation, halted residual sourcing polling once `reserved`, deduplicated accessible validation alerts in `ReservationDecisionExperience`, verified end-to-end Phase 07 demo journey and concurrency races, and confirmed Phase 08 schema readiness without migrations).
 
-## Phase 08 — Fulfilment, Receipt, Incident Closure & Historical Evidence Memory (In Progress)
+## Phase 08 — Fulfilment, Receipt, Incident Closure & Historical Evidence Memory (Complete · Technically Verified)
 
 - **Task 08-01:** Fulfilment, Receipt and Production Restoration — Implemented and verified (`src/lib/fulfilment.ts`, `src/server/services/fulfilment.ts`, `POST /api/reservations/[id]/fulfilment`, `POST /api/incidents/[id]/resolve`, `POST /api/incidents/[id]/cancel`, `FulfilmentResolutionPanel` in `IncidentWorkspaceView`, `formatIncidentEventDescription`, supplier inbox completion indicator, and sync digests).
-- **Task 08-02:** Historical Evidence Memory and Operational Timing Metrics (`/evidence`, evidence audit UI strictly distinguishing historical routing evidence from confirmed stock, and operational timing metrics).
+- **Task 08-02:** Historical Evidence Memory and Operational Timing Metrics — Implemented and verified (`src/lib/operational-metrics.ts`, `src/lib/evidence-memory.ts`, `src/server/services/evidence-memory.ts`, `GET /api/evidence`, `/evidence`, updated resolution summary metrics, and consolidated Phase 08 E2E integration verification).
 
 ## Phase 09 — Deployment, Polish & Competition Submission (Planned)
 

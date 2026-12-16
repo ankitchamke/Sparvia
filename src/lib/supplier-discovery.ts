@@ -294,7 +294,7 @@ function mergeDuplicateCandidateSources(
   return [...byId.values()];
 }
 
-function evaluateExactPartEvidence(params: {
+export function evaluateExactPartEvidence(params: {
   incidentId: string;
   targetNormPart: string | null;
   targetMfg: string | null;
@@ -410,7 +410,7 @@ function evaluateExactPartEvidence(params: {
   };
 }
 
-function evaluateCategoryFulfilment(params: {
+export function evaluateCategoryFulfilment(params: {
   incidentId: string;
   targetCategory: string | null;
   fulfilments: readonly CategoryFulfilmentEvidence[];

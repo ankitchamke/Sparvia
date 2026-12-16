@@ -24,6 +24,7 @@ import {
   offers,
   reservations,
 } from "@/db/schema";
+import { computeIncidentOperationalMetrics } from "@/lib/operational-metrics";
 import {
   canAcknowledgeEnquiryShared,
   canIssueOrReplaceEnquiryLink,
@@ -966,6 +967,27 @@ export async function getIncidentWorkspaceData(
         hasCoverageGap: false,
       };
 
+  const operationalMetrics = computeIncidentOperationalMetrics({
+    incidentCreatedAt: incident.createdAt,
+    downtimeStartedAt: incident.downtimeStartedAt,
+    incidentStatus: incident.status,
+    resolutionOutcome: incident.resolutionOutcome,
+    resolvedAt: incident.resolvedAt,
+    updatedAt: incident.updatedAt,
+    downtimeRatePaise: incident.downtimeRatePaise,
+    enquiryRespondedDates: allEnquiriesMapped.map((e) => e.respondedAt),
+    positiveOfferConfirmedDates: allIncidentOffers
+      .filter((o) => o.physicalStockConfirmed)
+      .map((o) => o.confirmedAt),
+    reservations: reservationRows.map((r) => ({
+      status: r.status,
+      requestedAt: r.requestedAt,
+      acceptedAt: r.acceptedAt,
+      receivedAt: r.receivedAt,
+    })),
+    now,
+  });
+
   return {
     generatedAt: now,
     incident: {
@@ -1017,6 +1039,7 @@ export async function getIncidentWorkspaceData(
     timelineTotalPages,
     timelineOffset,
     hasCreationEvent,
+    operationalMetrics,
     sourcing: {
       canDiscoverDispatch,
       canReviewOffers,

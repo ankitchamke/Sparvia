@@ -9,6 +9,7 @@ import {
   Wrench,
   XCircle,
 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { LocalDateTime } from "@/components/incidents/elapsed-downtime";
 import { Button } from "@/components/ui/button";
@@ -33,12 +34,14 @@ import {
   type WorkspaceReservationItem,
 } from "@/lib/incident-workspace";
 import { formatPaiseAsInr } from "@/lib/incidents";
+import type { IncidentOperationalMetrics } from "@/lib/operational-metrics";
 import { isTerminalIncidentStatus } from "@/lib/operations-dashboard";
 
 export interface FulfilmentResolutionPanelProps {
   incident: IncidentWorkspaceDetail;
   reservations: readonly WorkspaceReservationItem[];
   fulfilmentDetails?: WorkspaceFulfilmentDetails | null;
+  operationalMetrics?: IncidentOperationalMetrics;
   generatedAtIso: string;
   canRecordFulfilment: boolean;
   canResolveIncident: boolean;
@@ -61,6 +64,7 @@ export function FulfilmentResolutionPanel({
   incident,
   reservations,
   fulfilmentDetails,
+  operationalMetrics,
   generatedAtIso,
   canRecordFulfilment,
   canResolveIncident,
@@ -366,6 +370,16 @@ export function FulfilmentResolutionPanel({
       incident.resolutionOutcome === "resolved_through_network";
     const isCancelled = incident.status === "cancelled";
 
+    const firstConfirmationMetric = operationalMetrics?.measurements.find(
+      (m) => m.key === "first_positive_confirmation",
+    );
+    const receiptMetric = operationalMetrics?.measurements.find(
+      (m) => m.key === "acceptance_to_receipt",
+    );
+    const firstResponseMetric = operationalMetrics?.measurements.find(
+      (m) => m.key === "first_supplier_response",
+    );
+
     return (
       <Panel aria-labelledby="incident-closure-summary-heading">
         <PanelHeader>
@@ -380,7 +394,7 @@ export function FulfilmentResolutionPanel({
             }
             description={
               isNetworkRestored
-                ? `${incident.componentName} sourced through Sparvia network and installed on ${incident.productionLine}.`
+                ? `${incident.componentName} sourced through Sparvia network and installed on ${incident.productionLine ?? "plant floor"}.`
                 : isCancelled
                   ? "Emergency sourcing stopped before completion."
                   : "Emergency request closed without Sparvia network fulfilment."
@@ -426,7 +440,9 @@ export function FulfilmentResolutionPanel({
             </div>
           ) : null}
 
-          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <dl
+            className={`grid grid-cols-1 gap-3 ${isNetworkRestored ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3"}`}
+          >
             <div className="rounded-lg border border-border bg-surface px-3.5 py-2.5">
               <dt className="text-xs text-text-secondary">
                 {isNetworkRestored
@@ -436,7 +452,61 @@ export function FulfilmentResolutionPanel({
               <dd className="mt-0.5 font-mono text-sm font-semibold text-text-primary">
                 {formatElapsedClock(downtimeSummary.elapsedMs)}
               </dd>
+              {incident.resolvedAt ? (
+                <dd className="mt-0.5 text-[11px] text-text-secondary">
+                  {isNetworkRestored
+                    ? "Line restarted "
+                    : isCancelled
+                      ? "Cancelled "
+                      : "Closed "}
+                  <LocalDateTime
+                    iso={incident.resolvedAt.toISOString()}
+                    className="font-mono"
+                  />
+                </dd>
+              ) : null}
             </div>
+
+            {isNetworkRestored ? (
+              <>
+                <div className="rounded-lg border border-border bg-surface px-3.5 py-2.5">
+                  <dt className="text-xs text-text-secondary">
+                    Time to first stock confirmation
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-sm font-semibold text-text-primary">
+                    {firstConfirmationMetric?.formattedDuration ?? "Unavailable"}
+                  </dd>
+                  <dd className="mt-0.5 text-[11px] text-text-secondary">
+                    Request created to positive stock
+                  </dd>
+                </div>
+
+                <div className="rounded-lg border border-border bg-surface px-3.5 py-2.5">
+                  <dt className="text-xs text-text-secondary">
+                    Acceptance to physical receipt
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-sm font-semibold text-text-primary">
+                    {receiptMetric?.formattedDuration ?? "Unavailable"}
+                  </dd>
+                  <dd className="mt-0.5 text-[11px] text-text-secondary">
+                    Hold accepted to verified arrival
+                  </dd>
+                </div>
+              </>
+            ) : (
+              <div className="rounded-lg border border-border bg-surface px-3.5 py-2.5">
+                <dt className="text-xs text-text-secondary">
+                  First supplier response
+                </dt>
+                <dd className="mt-0.5 font-mono text-sm font-semibold text-text-primary">
+                  {firstResponseMetric?.formattedDuration ?? "Unavailable"}
+                </dd>
+                <dd className="mt-0.5 text-[11px] text-text-secondary">
+                  Network fulfilment not completed
+                </dd>
+              </div>
+            )}
+
             <div className="rounded-lg border border-border bg-surface px-3.5 py-2.5">
               <dt className="text-xs text-text-secondary">Downtime cost</dt>
               <dd className="mt-0.5 font-mono text-sm font-semibold text-text-primary">
@@ -444,21 +514,6 @@ export function FulfilmentResolutionPanel({
               </dd>
               <dd className="mt-0.5 text-[11px] text-text-secondary">
                 {downtimeSummary.costBasisLabel}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-border bg-surface px-3.5 py-2.5">
-              <dt className="text-xs text-text-secondary">
-                {isCancelled ? "Cancelled at" : "Closed at"}
-              </dt>
-              <dd className="mt-0.5 text-sm font-medium text-text-primary">
-                {incident.resolvedAt ? (
-                  <LocalDateTime
-                    iso={incident.resolvedAt.toISOString()}
-                    className="font-mono text-xs"
-                  />
-                ) : (
-                  "—"
-                )}
               </dd>
             </div>
           </dl>
@@ -476,6 +531,44 @@ export function FulfilmentResolutionPanel({
               <span className="font-medium text-text-primary">Notes: </span>
               {incident.resolutionNotes}
             </div>
+          ) : null}
+
+          {operationalMetrics ? (
+            <details className="rounded-lg border border-border/80 bg-canvas/50 px-3.5 py-2.5 text-xs">
+              <summary className="cursor-pointer font-medium text-text-primary select-none">
+                Operational timing breakdown
+              </summary>
+              <dl className="mt-3 divide-y divide-border/70">
+                {operationalMetrics.measurements.map((metric) => (
+                  <div
+                    key={metric.key}
+                    className="flex flex-wrap items-baseline justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                  >
+                    <div>
+                      <dt className="font-medium text-text-primary">
+                        {metric.label}
+                      </dt>
+                      <dd className="text-[11px] text-text-secondary">
+                        {metric.startEventLabel} → {metric.endEventLabel}
+                      </dd>
+                    </div>
+                    <dd className="font-mono font-semibold text-text-primary">
+                      {metric.formattedDuration}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              {isNetworkRestored ? (
+                <div className="mt-2.5 border-t border-border/70 pt-2">
+                  <Link
+                    href="/evidence"
+                    className="text-xs font-medium text-teal hover:underline"
+                  >
+                    Inspect recorded sourcing evidence in Evidence Memory
+                  </Link>
+                </div>
+              ) : null}
+            </details>
           ) : null}
         </PanelContent>
       </Panel>

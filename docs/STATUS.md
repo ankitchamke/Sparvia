@@ -1,11 +1,23 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 08 In Progress (Task 08-01 Fulfilment, Receipt and Production Restoration Complete)
-- **Phase Status:** Task 08-01 implemented and verified on `phase/07-review-and-reservations` (awaiting owner sign-off and manual dual-account walkthrough before starting Task 08-02)
+- **Current Phase:** Phase 08 Complete (Tasks 08-01 and 08-02 Complete and Technically Verified)
+- **Phase Status:** Phase 08 implemented and technically verified on `phase/07-review-and-reservations` (awaiting owner sign-off and manual dual-account browser walkthrough before starting Phase 09 deployment and polish)
 - **Active Branch:** `phase/07-review-and-reservations` (manually managed by the project owner)
 - **Development Freeze / Submission Targets:** Feature freeze 17 December 2026 evening; demo video & competition submission 18 December 2026 (19 December 5 PM IST retained as emergency buffer)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
-- **Automated Verification Counts:** 157 unit + 76 PostgreSQL integration + 24 Playwright E2E = 257 passing tests
+- **Automated Verification Counts:** 162 unit + 78 PostgreSQL integration + 24 Playwright E2E = 264 passing tests (`0` skipped)
+
+## Task 08-02 Summary (Historical Evidence Memory, Operational Timing Metrics & Consolidated Phase 08 Verification)
+
+- **Historical Evidence Memory Domain & Protected Surface ([src/lib/evidence-memory.ts](file:///d:/Projects/Sparvia/src/lib/evidence-memory.ts), [src/server/services/evidence-memory.ts](file:///d:/Projects/Sparvia/src/server/services/evidence-memory.ts), [src/app/api/evidence/route.ts](file:///d:/Projects/Sparvia/src/app/api/evidence/route.ts), [src/app/(workspace)/evidence/page.tsx](file:///d:/Projects/Sparvia/src/app/(workspace)/evidence/page.tsx), [src/components/evidence/evidence-memory-view.tsx](file:///d:/Projects/Sparvia/src/components/evidence/evidence-memory-view.tsx)):**
+  - Derived workspace-scoped Historical Evidence Memory exclusively from persisted `offers`, `enquiries`, `incidents`, `businesses`, and `reservations` within the frozen twelve-table schema using exported `evaluateExactPartEvidence` & `evaluateCategoryFulfilment` functions from `src/lib/supplier-discovery.ts` (zero divergence from discovery ranking, zero digital inventory uploads, zero join duplication via `bestReservationByOfferId`).
+  - Implemented `GET /api/evidence` and `/evidence` with `incidents:view_own` (`operator` only; `admin` denied), unarchived workspace + active business enforcement, 4 grounded summary counts, URL-backed filter tabs (`all | qualifying | fulfilled | historical_only | superseded`), part/manufacturer/supplier search, explicit `"Current availability not verified"` honesty, negative-supersession timestamps, progressive routing explanations, and strict cross-business privacy (`ownIncidentId` / `ownIncidentReference` omitted for other requesting businesses inside the workspace).
+- **Authoritative Operational Timing Metrics & Resolution Summary ([src/lib/operational-metrics.ts](file:///d:/Projects/Sparvia/src/lib/operational-metrics.ts), [src/lib/incident-workspace.ts](file:///d:/Projects/Sparvia/src/lib/incident-workspace.ts), [src/server/services/incident-queries.ts](file:///d:/Projects/Sparvia/src/server/services/incident-queries.ts), [src/components/incidents/fulfilment-resolution-panel.tsx](file:///d:/Projects/Sparvia/src/components/incidents/fulfilment-resolution-panel.tsx)):**
+  - Computed five server-authoritative interval measurements (`first_supplier_response`, `first_positive_confirmation`, `reservation_acceptance`, `acceptance_to_receipt`, `total_downtime`) cleanly separating `measured`, `pending`, and `unavailable` states without turning missing timestamps into zero durations.
+  - Upgraded `FulfilmentResolutionPanel` resolution summary for `resolved_through_network` (`Total recorded downtime`, `Time to first stock confirmation`, `Acceptance to physical receipt`, `Downtime cost` handling `null`/`0`/INR, collapsible 5-metric timing breakdown, and `/evidence` link), while keeping external, unresolved, and cancelled closure views strictly honest.
+- **Consolidated End-to-End Phase 08 & Historical Learning Verification (`tests/unit/evidence-metrics.test.ts`, `tests/integration/evidence-memory.test.ts`, `tests/e2e/auth-foundation.spec.ts`):**
+  - Verified full 12-stage journey in isolated PostgreSQL fixtures from emergency request through production restoration, timing calculations, Historical Evidence Memory projection, cross-business secret minimization, 90d & negative supersession rules, clean Demo Restart isolation (empty initial evidence without leaking archived runs), and subsequent deterministic discovery automatically awarding `+40` exact-part and `+15` category-fulfilment signals.
+- **Phase 09 Deployment Handover Items:** Configured runtime env variables (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, Clerk keys, canonical HTTPS `NEXT_PUBLIC_APP_URL`, optional `DEMO_MODE`/`DEMO_ADMIN_CLERK_IDS`/`DEMO_SUPPLIER_MEMBERSHIPS`), production Drizzle migration check, Vercel/WAF proxy throttling and URL access log redaction on `/guest/[token]` and `/guest/reservations/[token]`, plus authenticated Clerk production smoke test.
 
 ## Task 08-01 Summary (Fulfilment, Receipt and Production Restoration)
 
