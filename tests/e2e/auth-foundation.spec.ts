@@ -18,6 +18,7 @@ test.describe("Phase 04 authentication foundation", () => {
       "/api/demo/initialise",
       "/api/demo/start",
       "/api/demo/reset",
+      "/api/demo/supplier-membership",
     ]) {
       const response = await request.post(endpoint, {
         data: {},

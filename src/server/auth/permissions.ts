@@ -89,10 +89,10 @@ export function canInitialiseDemoWorkspace(
   if (!userId) {
     return false;
   }
-  if (!parseDemoMode(env.DEMO_MODE)) {
+  if (!parseDemoMode(env.DEMO_MODE ?? "")) {
     return false;
   }
-  const allowlist = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS);
+  const allowlist = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS ?? "");
   if (allowlist.length === 0) {
     return false;
   }

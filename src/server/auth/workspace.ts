@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, type SparviaDatabase, type SparviaDbOrTx } from "@/db";
 import {
@@ -106,9 +106,6 @@ export async function resolveAuthorisedMembership(
     .where(and(...conditions));
 
   if (rows.length === 0) {
-    if (!scopedWorkspaceId && !scopedBusinessId) {
-      return maybeAttachConfiguredDemoSupplier(clerkUserId, db, env);
-    }
     return null;
   }
 
@@ -120,18 +117,27 @@ export async function resolveAuthorisedMembership(
   }
 
   const row = rows[0];
-  if (
-    parseDemoMode(env.DEMO_MODE) &&
-    env.DEMO_SUPPLIER_MEMBERSHIPS?.trim() &&
-    row.workspaceMode === "demo"
-  ) {
-    const mappings = parseSafeDemoSupplierMappings(env);
-    const configured = mappings.find((m) => m.clerkUserId === clerkUserId);
-    if (configured && row.businessName !== configured.businessName) {
-      throw new ConflictError(
-        "Existing membership conflicts with configured DEMO_SUPPLIER_MEMBERSHIPS",
-        "DEMO_SUPPLIER_MAPPING_CONFLICT",
-      );
+  if (parseDemoMode(env.DEMO_MODE ?? "") && row.workspaceMode === "demo") {
+    const adminIds = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS ?? "");
+    const isAdminOwnedDemo = adminIds.includes(row.workspaceOwnerClerkId);
+    const isNonOwnerParticipant =
+      clerkUserId !== row.workspaceOwnerClerkId && !adminIds.includes(clerkUserId);
+
+    if (isAdminOwnedDemo && isNonOwnerParticipant) {
+      const mappings = parseSafeDemoSupplierMappings(env);
+      const configured = mappings.find((m) => m.clerkUserId === clerkUserId);
+      if (!configured) {
+        return null;
+      }
+      if (
+        row.businessName !== configured.businessName ||
+        row.role !== "operator"
+      ) {
+        throw new ConflictError(
+          "Existing membership conflicts with configured DEMO_SUPPLIER_MEMBERSHIPS",
+          "DEMO_SUPPLIER_MAPPING_CONFLICT",
+        );
+      }
     }
   }
 
@@ -154,8 +160,8 @@ function parseSafeDemoSupplierMappings(
 ): DemoSupplierMembershipMapping[] {
   try {
     return parseDemoSupplierMemberships(
-      env.DEMO_SUPPLIER_MEMBERSHIPS,
-      env.DEMO_ADMIN_CLERK_IDS,
+      env.DEMO_SUPPLIER_MEMBERSHIPS ?? "",
+      env.DEMO_ADMIN_CLERK_IDS ?? "",
     );
   } catch (error) {
     throw new ConflictError(
@@ -167,185 +173,99 @@ function parseSafeDemoSupplierMappings(
   }
 }
 
-async function maybeAttachConfiguredDemoSupplier(
+/**
+ * Strictly read-only eligibility check determining whether a verified Clerk user
+ * has a configured DEMO_SUPPLIER_MEMBERSHIPS mapping ready to activate in a
+ * single active demo workspace via explicit POST mutation (never mutates during
+ * SSR or GET).
+ */
+export async function canActivateDemoSupplierMembership(
   clerkUserId: string,
-  db: SparviaDatabase,
-  env: Record<string, string | undefined>,
-): Promise<AuthorisedWorkspaceContext | null> {
-  if (!parseDemoMode(env.DEMO_MODE)) {
-    return null;
+  db: SparviaDatabase = getDb(),
+  env: Record<string, string | undefined> = process.env,
+): Promise<boolean> {
+  if (!clerkUserId || !parseDemoMode(env.DEMO_MODE ?? "")) {
+    return false;
   }
 
   const rawMappings = env.DEMO_SUPPLIER_MEMBERSHIPS?.trim();
   if (!rawMappings) {
-    return null;
+    return false;
   }
 
   const mappings = parseSafeDemoSupplierMappings(env);
   const mapping = mappings.find((item) => item.clerkUserId === clerkUserId);
   if (!mapping) {
-    return null;
+    return false;
   }
 
-  const adminIds = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS);
+  const adminIds = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS ?? "");
   if (adminIds.length === 0 || adminIds.includes(clerkUserId)) {
-    return null;
+    return false;
   }
 
-  return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtext(${`demo-supplier:${clerkUserId}`}))`,
+  const existingRows = await db
+    .select({ id: businessMemberships.id })
+    .from(businessMemberships)
+    .innerJoin(
+      workspaces,
+      eq(businessMemberships.workspaceId, workspaces.id),
+    )
+    .where(
+      and(
+        eq(businessMemberships.clerkUserId, clerkUserId),
+        isNull(workspaces.archivedAt),
+      ),
+    )
+    .limit(1);
+
+  if (existingRows.length > 0) {
+    return false;
+  }
+
+  const activeDemoWorkspaces = await db
+    .select({
+      id: workspaces.id,
+      ownerClerkId: workspaces.ownerClerkId,
+    })
+    .from(workspaces)
+    .where(
+      and(
+        eq(workspaces.mode, "demo"),
+        isNull(workspaces.archivedAt),
+        inArray(workspaces.ownerClerkId, adminIds),
+      ),
     );
 
-    const existingRows = await tx
-      .select({
-        membershipId: businessMemberships.id,
-        role: businessMemberships.role,
-        workspaceId: workspaces.id,
-        workspaceName: workspaces.name,
-        workspaceMode: workspaces.mode,
-        workspaceOwnerClerkId: workspaces.ownerClerkId,
-        businessId: businesses.id,
-        businessName: businesses.name,
-        businessType: businesses.businessType,
-        businessActive: businesses.active,
-      })
-      .from(businessMemberships)
-      .innerJoin(
-        workspaces,
-        eq(businessMemberships.workspaceId, workspaces.id),
-      )
-      .innerJoin(
-        businesses,
-        and(
-          eq(businessMemberships.workspaceId, businesses.workspaceId),
-          eq(businessMemberships.businessId, businesses.id),
-        ),
-      )
-      .where(
-        and(
-          eq(businessMemberships.clerkUserId, clerkUserId),
-          isNull(workspaces.archivedAt),
-        ),
-      );
+  if (activeDemoWorkspaces.length === 0) {
+    return false;
+  }
 
-    if (existingRows.length > 1) {
-      throw new ConflictError(
-        "Multiple active memberships found; explicit workspace and business scope required",
-        "AMBIGUOUS_MEMBERSHIP_CONTEXT",
-      );
-    }
+  if (activeDemoWorkspaces.length > 1) {
+    throw new ConflictError(
+      "Multiple active demo workspaces exist; cannot safely resolve supplier activation",
+      "AMBIGUOUS_DEMO_WORKSPACE_STATE",
+    );
+  }
 
-    if (existingRows.length === 1) {
-      const existing = existingRows[0];
-      if (!existing.businessActive) {
-        return null;
-      }
-      if (
-        existing.workspaceMode !== "demo" ||
-        existing.businessName !== mapping.businessName ||
-        existing.role !== "operator"
-      ) {
-        throw new ConflictError(
-          "Existing membership conflicts with configured DEMO_SUPPLIER_MEMBERSHIPS",
-          "DEMO_SUPPLIER_MAPPING_CONFLICT",
-        );
-      }
-      return {
-        clerkUserId,
-        workspaceId: existing.workspaceId,
-        workspaceName: existing.workspaceName,
-        workspaceMode: existing.workspaceMode,
-        workspaceOwnerClerkId: existing.workspaceOwnerClerkId,
-        businessId: existing.businessId,
-        businessName: existing.businessName,
-        businessType: existing.businessType,
-        membershipId: existing.membershipId,
-        role: existing.role,
-      };
-    }
+  const targetWorkspace = activeDemoWorkspaces[0];
+  if (targetWorkspace.ownerClerkId === clerkUserId) {
+    return false;
+  }
 
-    const activeDemoWorkspaces = await tx
-      .select({
-        id: workspaces.id,
-        name: workspaces.name,
-        mode: workspaces.mode,
-        ownerClerkId: workspaces.ownerClerkId,
-      })
-      .from(workspaces)
-      .where(
-        and(
-          eq(workspaces.mode, "demo"),
-          isNull(workspaces.archivedAt),
-          inArray(workspaces.ownerClerkId, adminIds),
-        ),
-      );
+  const [targetBusiness] = await db
+    .select({ id: businesses.id })
+    .from(businesses)
+    .where(
+      and(
+        eq(businesses.workspaceId, targetWorkspace.id),
+        eq(businesses.name, mapping.businessName),
+        eq(businesses.active, true),
+      ),
+    )
+    .limit(1);
 
-    if (activeDemoWorkspaces.length === 0) {
-      return null;
-    }
-
-    if (activeDemoWorkspaces.length > 1) {
-      throw new ConflictError(
-        "Multiple active demo workspaces exist; cannot safely attach supplier account",
-        "AMBIGUOUS_DEMO_WORKSPACE_STATE",
-      );
-    }
-
-    const targetWorkspace = activeDemoWorkspaces[0];
-    if (targetWorkspace.ownerClerkId === clerkUserId) {
-      throw new ConflictError(
-        "Demo workspace owner cannot be mapped as a demo supplier",
-        "DEMO_SUPPLIER_MAPPING_CONFLICT",
-      );
-    }
-
-    const [targetBusiness] = await tx
-      .select({
-        id: businesses.id,
-        name: businesses.name,
-        businessType: businesses.businessType,
-      })
-      .from(businesses)
-      .where(
-        and(
-          eq(businesses.workspaceId, targetWorkspace.id),
-          eq(businesses.name, mapping.businessName),
-          eq(businesses.active, true),
-        ),
-      )
-      .limit(1);
-
-    if (!targetBusiness) {
-      return null;
-    }
-
-    const [inserted] = await tx
-      .insert(businessMemberships)
-      .values({
-        workspaceId: targetWorkspace.id,
-        businessId: targetBusiness.id,
-        clerkUserId,
-        role: "operator",
-      })
-      .returning({
-        id: businessMemberships.id,
-        role: businessMemberships.role,
-      });
-
-    return {
-      clerkUserId,
-      workspaceId: targetWorkspace.id,
-      workspaceName: targetWorkspace.name,
-      workspaceMode: targetWorkspace.mode,
-      workspaceOwnerClerkId: targetWorkspace.ownerClerkId,
-      businessId: targetBusiness.id,
-      businessName: targetBusiness.name,
-      businessType: targetBusiness.businessType,
-      membershipId: inserted.id,
-      role: inserted.role,
-    };
-  });
+  return Boolean(targetBusiness);
 }
 
 /**

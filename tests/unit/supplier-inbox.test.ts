@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDemoSupplierMemberships } from "@/lib/env";
+import { parseDemoSupplierMemberships, parseServerEnv } from "@/lib/env";
 import { buildLivingCascadeModel } from "@/lib/living-cascade";
 import { formatIncidentEventDescription } from "@/lib/operations-dashboard";
 import {
@@ -20,6 +20,35 @@ describe("Demo supplier Clerk membership parser", () => {
   it("parses valid supplier mappings cleanly without exposing Clerk IDs on failure", () => {
     expect(parseDemoSupplierMemberships(undefined, undefined)).toEqual([]);
     expect(parseDemoSupplierMemberships("   ", "user_admin")).toEqual([]);
+
+    const prevMappings = process.env.DEMO_SUPPLIER_MEMBERSHIPS;
+    const prevAdmins = process.env.DEMO_ADMIN_CLERK_IDS;
+    process.env.DEMO_ADMIN_CLERK_IDS = "user_global_admin";
+    process.env.DEMO_SUPPLIER_MEMBERSHIPS = "axiswell=user_global_supplier";
+    try {
+      expect(
+        parseServerEnv({ DEMO_MODE: "true", DEMO_ADMIN_CLERK_IDS: "user_only" }),
+      ).toEqual({
+        DATABASE_URL: undefined,
+        DATABASE_URL_UNPOOLED: undefined,
+        CLERK_SECRET_KEY: undefined,
+        DEMO_MODE: true,
+        DEMO_ADMIN_CLERK_IDS: ["user_only"],
+        DEMO_SUPPLIER_MEMBERSHIPS: [],
+        INTEGRATION_TEST_DATABASE_HOST: undefined,
+      });
+    } finally {
+      if (prevMappings === undefined) {
+        delete process.env.DEMO_SUPPLIER_MEMBERSHIPS;
+      } else {
+        process.env.DEMO_SUPPLIER_MEMBERSHIPS = prevMappings;
+      }
+      if (prevAdmins === undefined) {
+        delete process.env.DEMO_ADMIN_CLERK_IDS;
+      } else {
+        process.env.DEMO_ADMIN_CLERK_IDS = prevAdmins;
+      }
+    }
 
     expect(
       parseDemoSupplierMemberships(

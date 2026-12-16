@@ -2,6 +2,7 @@ import { SignOutButton } from "@clerk/nextjs";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DemoInitialiseButton } from "@/components/demo-initialise-button";
+import { DemoSupplierActivateButton } from "@/components/demo-supplier-activate-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/error-state";
 import {
@@ -52,13 +53,17 @@ export function WorkspaceAccessGuard({
         title="Workspace Membership Required"
         description="This authenticated account does not currently belong to an active workspace or business. Operational routes remain restricted."
         details={
-          context.demoProvisioningEligible
+          context.demoProvisioningEligible ||
+          context.demoSupplierActivationEligible
             ? undefined
             : "Contact an authorised workspace administrator to assign a membership."
         }
         actions={
           <>
             {context.demoProvisioningEligible ? <DemoInitialiseButton /> : null}
+            {context.demoSupplierActivationEligible ? (
+              <DemoSupplierActivateButton />
+            ) : null}
             {showOperationsLink ? (
               <Link
                 href="/operations"

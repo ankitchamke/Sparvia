@@ -175,11 +175,13 @@ export function parseServerEnv(
     DATABASE_URL: env.DATABASE_URL?.trim() || undefined,
     DATABASE_URL_UNPOOLED: env.DATABASE_URL_UNPOOLED?.trim() || undefined,
     CLERK_SECRET_KEY: env.CLERK_SECRET_KEY?.trim() || undefined,
-    DEMO_MODE: parseDemoMode(env.DEMO_MODE),
-    DEMO_ADMIN_CLERK_IDS: parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS),
+    DEMO_MODE: parseDemoMode(env.DEMO_MODE ?? ""),
+    DEMO_ADMIN_CLERK_IDS: parseDemoAdminClerkIds(
+      env.DEMO_ADMIN_CLERK_IDS ?? "",
+    ),
     DEMO_SUPPLIER_MEMBERSHIPS: parseDemoSupplierMemberships(
-      env.DEMO_SUPPLIER_MEMBERSHIPS,
-      env.DEMO_ADMIN_CLERK_IDS,
+      env.DEMO_SUPPLIER_MEMBERSHIPS ?? "",
+      env.DEMO_ADMIN_CLERK_IDS ?? "",
     ),
     INTEGRATION_TEST_DATABASE_HOST:
       env.INTEGRATION_TEST_DATABASE_HOST?.trim() || undefined,

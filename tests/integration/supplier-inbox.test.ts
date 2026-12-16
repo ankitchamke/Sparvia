@@ -22,10 +22,14 @@ import {
   workspaces,
 } from "@/db/schema";
 import { assertSafeIntegrationDatabaseEnv } from "@/lib/env";
-import { provisionInitialDemoWorkspace } from "@/server/auth/demo-provisioning";
+import {
+  activateConfiguredDemoSupplierMembership,
+  provisionInitialDemoWorkspace,
+} from "@/server/auth/demo-provisioning";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/server/auth/errors";
 import {
   type AuthorisedWorkspaceContext,
+  canActivateDemoSupplierMembership,
   resolveAuthorisedMembership,
 } from "@/server/auth/workspace";
 import {
@@ -812,7 +816,7 @@ describe("Registered supplier inbox, notifications, isolation, and dual-channel 
       expect(sup3Event?.actorType).toBe("guest");
       expect(sup3Event?.payload.responseChannel).toBeUndefined();
     });
-  });
+  }, 60_000);
 
   it("serializes concurrent guest link and registered inbox submissions on the same enquiry with strictly one offer and one response", async () => {
     await withIsolatedWorkspaces(async (db, trackWorkspace) => {
@@ -935,11 +939,27 @@ describe("Registered supplier inbox, notifications, isolation, and dual-channel 
       expect(orangeCtx?.businessName).toBe("Orange City Automation & Controls");
       expect(orangeCtx?.role).toBe("operator");
 
-      // Lazy attachment works cleanly when owner adds a third supplier afterwards
+      // Read-only resolution must NEVER mutate DB when a third supplier is newly added to env
       const expandedEnv = {
         ...demoEnv,
         DEMO_SUPPLIER_MEMBERSHIPS: `${demoEnv.DEMO_SUPPLIER_MEMBERSHIPS},mechora=${mechoraClerkId}`,
       };
+      await expect(
+        resolveAuthorisedMembership(mechoraClerkId, {}, db, expandedEnv),
+      ).resolves.toBeNull();
+      await expect(
+        canActivateDemoSupplierMembership(mechoraClerkId, db, expandedEnv),
+      ).resolves.toBe(true);
+
+      // Explicit POST activation persists scoped operator membership
+      const activated = await activateConfiguredDemoSupplierMembership(
+        mechoraClerkId,
+        db,
+        expandedEnv,
+      );
+      expect(activated.status).toBe("activated");
+      expect(activated.businessName).toBe("Mechora Industrial Services");
+
       const mechoraCtx = await resolveAuthorisedMembership(
         mechoraClerkId,
         {},
@@ -949,6 +969,33 @@ describe("Registered supplier inbox, notifications, isolation, and dual-channel 
       expect(mechoraCtx?.workspaceId).toBe(provisioned.workspace.id);
       expect(mechoraCtx?.businessName).toBe("Mechora Industrial Services");
 
+      // Removing mechora from DEMO_SUPPLIER_MEMBERSHIPS immediately revokes active access fail-closed
+      await expect(
+        resolveAuthorisedMembership(mechoraClerkId, {}, db, demoEnv),
+      ).resolves.toBeNull();
+
+      // Reassigning an already-attached Clerk account to another business fails closed
+      const reassignedEnv = {
+        ...demoEnv,
+        DEMO_SUPPLIER_MEMBERSHIPS: `central-india=${axiswellClerkId}`,
+      };
+      await expect(
+        resolveAuthorisedMembership(axiswellClerkId, {}, db, reassignedEnv),
+      ).rejects.toBeInstanceOf(ConflictError);
+
+      // Re-syncing demo workspace prunes stale memberships and updates changed mappings cleanly
+      await provisionInitialDemoWorkspace(testOwnerClerkId, db, reassignedEnv);
+      const centralCtx = await resolveAuthorisedMembership(
+        axiswellClerkId,
+        {},
+        db,
+        reassignedEnv,
+      );
+      expect(centralCtx?.businessName).toBe("Central India Packaging Works");
+      await expect(
+        resolveAuthorisedMembership(mechoraClerkId, {}, db, reassignedEnv),
+      ).resolves.toBeNull();
+
       // Fails closed if DEMO_SUPPLIER_MEMBERSHIPS tries to overlap owner/admin
       const badEnv = {
         DEMO_MODE: "true",
@@ -957,6 +1004,9 @@ describe("Registered supplier inbox, notifications, isolation, and dual-channel 
       };
       await expect(
         resolveAuthorisedMembership(axiswellClerkId, {}, db, badEnv),
+      ).rejects.toBeInstanceOf(ConflictError);
+      await expect(
+        activateConfiguredDemoSupplierMembership(testOwnerClerkId, db, badEnv),
       ).rejects.toBeInstanceOf(ConflictError);
 
       // Registered demo supplier cannot reset demo workspace

@@ -249,33 +249,36 @@ export async function getIncidentWorkspaceData(
     ? TIMELINE_EXPANDED_PAGE_SIZE
     : TIMELINE_DEFAULT_LIMIT;
 
-  const [requestingBusiness, [signalRow], [eventCounts], syncFingerprint] = await Promise.all([
-    getRequestingBusinessProfile(ctx, db),
-    db
-      .select(getIncidentSignalColumns(nowIso))
-      .from(incidents)
-      .where(
-        and(
-          eq(incidents.id, incident.id),
-          eq(incidents.workspaceId, ctx.workspaceId),
-          eq(incidents.requestingBusinessId, ctx.businessId),
-        ),
-      )
-      .limit(1),
-    db
-      .select({
-        totalEventsCount: sql<number>`count(*)::int`,
-        creationEventsCount: sql<number>`count(*) filter (where "incident_events"."event_type" = 'incident_created')::int`,
-      })
-      .from(incidentEvents)
-      .where(
-        and(
-          eq(incidentEvents.workspaceId, ctx.workspaceId),
-          eq(incidentEvents.incidentId, incident.id),
-        ),
+  const requestingBusiness = await getRequestingBusinessProfile(ctx, db);
+  const [signalRow] = await db
+    .select(getIncidentSignalColumns(nowIso))
+    .from(incidents)
+    .where(
+      and(
+        eq(incidents.id, incident.id),
+        eq(incidents.workspaceId, ctx.workspaceId),
+        eq(incidents.requestingBusinessId, ctx.businessId),
       ),
-    getIncidentSourcingSyncDigest(ctx, incident.id, db, now),
-  ]);
+    )
+    .limit(1);
+  const [eventCounts] = await db
+    .select({
+      totalEventsCount: sql<number>`count(*)::int`,
+      creationEventsCount: sql<number>`count(*) filter (where "incident_events"."event_type" = 'incident_created')::int`,
+    })
+    .from(incidentEvents)
+    .where(
+      and(
+        eq(incidentEvents.workspaceId, ctx.workspaceId),
+        eq(incidentEvents.incidentId, incident.id),
+      ),
+    );
+  const syncFingerprint = await getIncidentSourcingSyncDigest(
+    ctx,
+    incident.id,
+    db,
+    now,
+  );
 
   const totalEventsCount = eventCounts?.totalEventsCount ?? 0;
   const hasCreationEvent = (eventCounts?.creationEventsCount ?? 0) > 0;
@@ -463,49 +466,48 @@ export async function getIncidentWorkspaceData(
   let hasSuitableFreshApprovedOffer = false;
   let hasAnyFreshNonRejectedOffer = false;
 
-  const [allIncidentOffers, activeReservationRows] = await Promise.all([
-    db
-      .select({
-        id: offers.id,
-        enquiryId: offers.enquiryId,
-        matchType: offers.matchType,
-        actualManufacturer: offers.actualManufacturer,
-        actualPartNumber: offers.actualPartNumber,
-        quantityConfirmed: offers.quantityConfirmed,
-        unitPricePaise: offers.unitPricePaise,
-        transportCostPaise: offers.transportCostPaise,
-        etaMinutes: offers.etaMinutes,
-        condition: offers.condition,
-        physicalStockConfirmed: offers.physicalStockConfirmed,
-        confirmedAt: offers.confirmedAt,
-        validUntil: offers.validUntil,
-        reviewStatus: offers.reviewStatus,
-        withdrawnAt: offers.withdrawnAt,
-      })
-      .from(offers)
-      .where(
-        and(
-          eq(offers.workspaceId, ctx.workspaceId),
-          eq(offers.incidentId, incident.id),
-        ),
+  const allIncidentOffers = await db
+    .select({
+      id: offers.id,
+      enquiryId: offers.enquiryId,
+      matchType: offers.matchType,
+      actualManufacturer: offers.actualManufacturer,
+      actualPartNumber: offers.actualPartNumber,
+      quantityConfirmed: offers.quantityConfirmed,
+      unitPricePaise: offers.unitPricePaise,
+      transportCostPaise: offers.transportCostPaise,
+      etaMinutes: offers.etaMinutes,
+      condition: offers.condition,
+      physicalStockConfirmed: offers.physicalStockConfirmed,
+      confirmedAt: offers.confirmedAt,
+      validUntil: offers.validUntil,
+      reviewStatus: offers.reviewStatus,
+      withdrawnAt: offers.withdrawnAt,
+    })
+    .from(offers)
+    .where(
+      and(
+        eq(offers.workspaceId, ctx.workspaceId),
+        eq(offers.incidentId, incident.id),
       ),
-    db
-      .select({ id: reservations.id })
-      .from(reservations)
-      .where(
-        and(
-          eq(reservations.workspaceId, ctx.workspaceId),
-          eq(reservations.incidentId, incident.id),
-          inArray(reservations.status, [
-            "pending",
-            "accepted",
-            "dispatched",
-            "received",
-          ]),
-        ),
-      )
-      .limit(1),
-  ]);
+    );
+
+  const activeReservationRows = await db
+    .select({ id: reservations.id })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.workspaceId, ctx.workspaceId),
+        eq(reservations.incidentId, incident.id),
+        inArray(reservations.status, [
+          "pending",
+          "accepted",
+          "dispatched",
+          "received",
+        ]),
+      ),
+    )
+    .limit(1);
 
   hasSuitableFreshApprovedOffer = allIncidentOffers.some((offer) =>
     isOfferSuitableFreshApproved({

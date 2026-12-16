@@ -417,20 +417,15 @@ export async function syncConfiguredDemoSupplierMembershipsInTx(
   ownerClerkId: string,
   env: Record<string, string | undefined> = process.env,
 ): Promise<void> {
-  if (!parseDemoMode(env.DEMO_MODE)) {
-    return;
-  }
-
-  const rawMappings = env.DEMO_SUPPLIER_MEMBERSHIPS?.trim();
-  if (!rawMappings) {
+  if (!parseDemoMode(env.DEMO_MODE ?? "")) {
     return;
   }
 
   let mappings: DemoSupplierMembershipMapping[];
   try {
     mappings = parseDemoSupplierMemberships(
-      rawMappings,
-      env.DEMO_ADMIN_CLERK_IDS,
+      env.DEMO_SUPPLIER_MEMBERSHIPS ?? "",
+      env.DEMO_ADMIN_CLERK_IDS ?? "",
     );
   } catch (error) {
     throw new ConflictError(
@@ -441,12 +436,8 @@ export async function syncConfiguredDemoSupplierMembershipsInTx(
     );
   }
 
-  if (mappings.length === 0) {
-    return;
-  }
-
   const adminAllowlist = new Set(
-    parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS),
+    parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS ?? ""),
   );
   if (
     mappings.some(
@@ -484,8 +475,51 @@ export async function syncConfiguredDemoSupplierMembershipsInTx(
     .from(businessMemberships)
     .where(eq(businessMemberships.workspaceId, workspaceId));
 
+  const mappedByClerkUserId = new Map(
+    mappings.map((mapping) => [mapping.clerkUserId, mapping] as const),
+  );
+
+  // Prune stale or reassigned non-owner demo memberships when DEMO_SUPPLIER_MEMBERSHIPS changes
+  const staleMembershipIds: string[] = [];
+  for (const existing of existingWorkspaceMemberships) {
+    if (existing.clerkUserId === ownerClerkId) {
+      continue;
+    }
+    const configured = mappedByClerkUserId.get(existing.clerkUserId);
+    const configuredBiz = configured
+      ? businessByName.get(configured.businessName)
+      : undefined;
+    if (
+      !configured ||
+      !configuredBiz ||
+      !configuredBiz.active ||
+      existing.businessId !== configuredBiz.id ||
+      existing.role !== "operator"
+    ) {
+      staleMembershipIds.push(existing.id);
+    }
+  }
+
+  if (staleMembershipIds.length > 0) {
+    await tx
+      .delete(businessMemberships)
+      .where(
+        and(
+          eq(businessMemberships.workspaceId, workspaceId),
+          inArray(businessMemberships.id, staleMembershipIds),
+        ),
+      );
+  }
+
+  if (mappings.length === 0) {
+    return;
+  }
+
+  const retainedMemberships = existingWorkspaceMemberships.filter(
+    (m) => !staleMembershipIds.includes(m.id),
+  );
   const membershipByClerkUserId = new Map(
-    existingWorkspaceMemberships.map(
+    retainedMemberships.map(
       (membership) => [membership.clerkUserId, membership] as const,
     ),
   );
@@ -526,15 +560,6 @@ export async function syncConfiguredDemoSupplierMembershipsInTx(
 
     const existing = membershipByClerkUserId.get(mapping.clerkUserId);
     if (existing) {
-      if (
-        existing.businessId !== targetBusiness.id ||
-        existing.role !== "operator"
-      ) {
-        throw new ConflictError(
-          `Existing membership for "${mapping.businessName}" conflicts with DEMO_SUPPLIER_MEMBERSHIPS`,
-          "DEMO_SUPPLIER_MAPPING_CONFLICT",
-        );
-      }
       continue;
     }
 
@@ -545,6 +570,192 @@ export async function syncConfiguredDemoSupplierMembershipsInTx(
       role: "operator",
     });
   }
+}
+
+export interface ActivatedDemoSupplierResult {
+  status: "activated" | "existing";
+  workspaceId: string;
+  businessName: string;
+  role: "operator";
+}
+
+/**
+ * Explicit POST-only mutation activating a configured demo supplier account's
+ * scoped operator membership inside the single active allowlisted demo workspace.
+ */
+export async function activateConfiguredDemoSupplierMembership(
+  clerkUserId: string,
+  db: SparviaDatabase = getDb(),
+  env: Record<string, string | undefined> = process.env,
+): Promise<ActivatedDemoSupplierResult> {
+  if (!clerkUserId || !parseDemoMode(env.DEMO_MODE ?? "")) {
+    throw new ForbiddenError(
+      "Demo supplier activation is not enabled",
+      "DEMO_SUPPLIER_ACTIVATION_FORBIDDEN",
+    );
+  }
+
+  let mappings: DemoSupplierMembershipMapping[];
+  try {
+    mappings = parseDemoSupplierMemberships(
+      env.DEMO_SUPPLIER_MEMBERSHIPS ?? "",
+      env.DEMO_ADMIN_CLERK_IDS ?? "",
+    );
+  } catch (error) {
+    throw new ConflictError(
+      error instanceof Error
+        ? error.message
+        : "Invalid DEMO_SUPPLIER_MEMBERSHIPS configuration",
+      "DEMO_SUPPLIER_MAPPING_INVALID",
+    );
+  }
+
+  const adminIds = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS ?? "");
+  const mapping = mappings.find((item) => item.clerkUserId === clerkUserId);
+  if (adminIds.length === 0 || adminIds.includes(clerkUserId) || !mapping) {
+    throw new ForbiddenError(
+      "Account is not configured for demo supplier activation",
+      "DEMO_SUPPLIER_ACTIVATION_FORBIDDEN",
+    );
+  }
+
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext('demo-supplier'), hashtext(${clerkUserId}))`,
+    );
+
+    const existingRows = await tx
+      .select({
+        workspaceId: workspaces.id,
+        workspaceMode: workspaces.mode,
+        businessName: businesses.name,
+        businessActive: businesses.active,
+        role: businessMemberships.role,
+      })
+      .from(businessMemberships)
+      .innerJoin(
+        workspaces,
+        eq(businessMemberships.workspaceId, workspaces.id),
+      )
+      .innerJoin(
+        businesses,
+        and(
+          eq(businessMemberships.workspaceId, businesses.workspaceId),
+          eq(businessMemberships.businessId, businesses.id),
+        ),
+      )
+      .where(
+        and(
+          eq(businessMemberships.clerkUserId, clerkUserId),
+          isNull(workspaces.archivedAt),
+        ),
+      );
+
+    if (existingRows.length > 1) {
+      throw new ConflictError(
+        "Multiple active memberships found",
+        "AMBIGUOUS_MEMBERSHIP_CONTEXT",
+      );
+    }
+
+    if (existingRows.length === 1) {
+      const existing = existingRows[0];
+      if (!existing.businessActive) {
+        throw new ForbiddenError(
+          "Configured supplier business is currently inactive",
+          "INACTIVE_BUSINESS",
+        );
+      }
+      if (
+        existing.workspaceMode !== "demo" ||
+        existing.businessName !== mapping.businessName ||
+        existing.role !== "operator"
+      ) {
+        throw new ConflictError(
+          "Existing membership conflicts with configured DEMO_SUPPLIER_MEMBERSHIPS",
+          "DEMO_SUPPLIER_MAPPING_CONFLICT",
+        );
+      }
+      return {
+        status: "existing",
+        workspaceId: existing.workspaceId,
+        businessName: existing.businessName,
+        role: "operator",
+      };
+    }
+
+    const activeDemoWorkspaces = await tx
+      .select({
+        id: workspaces.id,
+        ownerClerkId: workspaces.ownerClerkId,
+      })
+      .from(workspaces)
+      .where(
+        and(
+          eq(workspaces.mode, "demo"),
+          isNull(workspaces.archivedAt),
+          inArray(workspaces.ownerClerkId, adminIds),
+        ),
+      );
+
+    if (activeDemoWorkspaces.length === 0) {
+      throw new ForbiddenError(
+        "No active demo workspace is available to join",
+        "NO_ACTIVE_DEMO_WORKSPACE",
+      );
+    }
+
+    if (activeDemoWorkspaces.length > 1) {
+      throw new ConflictError(
+        "Multiple active demo workspaces exist; cannot safely attach supplier account",
+        "AMBIGUOUS_DEMO_WORKSPACE_STATE",
+      );
+    }
+
+    const targetWorkspace = activeDemoWorkspaces[0];
+    if (targetWorkspace.ownerClerkId === clerkUserId) {
+      throw new ConflictError(
+        "Demo workspace owner cannot be mapped as a demo supplier",
+        "DEMO_SUPPLIER_MAPPING_CONFLICT",
+      );
+    }
+
+    const [targetBusiness] = await tx
+      .select({
+        id: businesses.id,
+        name: businesses.name,
+      })
+      .from(businesses)
+      .where(
+        and(
+          eq(businesses.workspaceId, targetWorkspace.id),
+          eq(businesses.name, mapping.businessName),
+          eq(businesses.active, true),
+        ),
+      )
+      .limit(1);
+
+    if (!targetBusiness) {
+      throw new ConflictError(
+        `Configured demo supplier business "${mapping.businessName}" is unavailable`,
+        "DEMO_SUPPLIER_MAPPING_INVALID",
+      );
+    }
+
+    await tx.insert(businessMemberships).values({
+      workspaceId: targetWorkspace.id,
+      businessId: targetBusiness.id,
+      clerkUserId,
+      role: "operator",
+    });
+
+    return {
+      status: "activated",
+      workspaceId: targetWorkspace.id,
+      businessName: targetBusiness.name,
+      role: "operator",
+    };
+  });
 }
 
 /**

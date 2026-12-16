@@ -1,9 +1,23 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 06 — Task 06-06D (Connected Business Network — Registered Supplier Inbox and In-App Notifications)
-- **Phase Status:** Tasks 06-01 through 06-06C owner-approved; Task 06-06D implemented and awaiting owner review (Task 06-07 not started)
+- **Current Phase:** Phase 06 — Task 06-07 (Final Phase 06 Integration and Security Verification)
+- **Phase Status:** Phase 06 (Tasks 06-01 through 06-07) implemented and technically verified, awaiting final owner approval prior to Phase 07
 - **Active Branch:** Phase 06 implementation branch (manually managed by the project owner)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
+
+## Task 06-07 Summary (Final Phase 06 Integration & Security Verification)
+
+- **Read-Only Auth & Live `DEMO_SUPPLIER_MEMBERSHIPS` Hardening (`src/server/auth/workspace.ts`, `src/server/auth/demo-provisioning.ts`, `src/server/auth/shell-context.ts`, `src/app/api/demo/supplier-membership/route.ts`, `src/components/demo-supplier-activate-button.tsx`, `src/components/shell/workspace-access-guard.tsx`):**
+  - Eliminated database writes from `resolveAuthorisedMembership` during SSR/GET resolution; late-added demo suppliers activate cleanly only through explicit same-origin `POST /api/demo/supplier-membership` (`activateConfiguredDemoSupplierMembership`).
+  - Added live config enforcement inside `resolveAuthorisedMembership` and non-owner membership pruning inside `syncConfiguredDemoSupplierMembershipsInTx` so removing or changing an account in `DEMO_SUPPLIER_MEMBERSHIPS` immediately revokes active access without waiting for Restart Demo.
+- **PostgreSQL Single-Client Warning Cleanup (`src/server/services/incident-queries.ts`):**
+  - Replaced `Promise.all` parallel query batches inside `getIncidentWorkspaceData` with sequential `await` queries, eliminating the `pg@9` single-client concurrent-query `DeprecationWarning` in `tests/integration/incidents-workspace.test.ts` and transaction-scoped callers.
+- **API & Transaction Security Verification (`src/app/api/incidents/route.ts`):**
+  - Confirmed authentication, permission separation (`incidents:view_own` vs `enquiries:view_assigned`), workspace/business/archival/inactive isolation, same-origin checks, `Cache-Control: no-store` headers (extended cleanly to `POST /api/incidents`), `GUEST_TOKEN_SECURITY_HEADERS`, canonical lock order (`incidents -> cascade_waves -> enquiries -> guest_tokens`), dual-channel concurrency serialization, and single-flight polling boundaries across all Phase 06 routes.
+- **Remaining Non-Blocking Limitations & Phase 07 Readiness:**
+  - `guest_tokens` enforces single active token issuance via canonical `FOR UPDATE` locking rather than a partial unique SQL index (preserved unchanged to avoid speculative schema changes).
+  - Hosting/proxy URL access logging on path-based `/guest/[token]` URLs and distributed API rate limiting remain deployment/infrastructure responsibilities (require trusted `NEXT_PUBLIC_APP_URL`, HTTPS proxy configuration, log redaction, and Vercel/WAF rate controls).
+  - Ready for Phase 07 sequence: Technical Offer Review -> Downtime-Aware Offer Comparison -> Transactional Single-Hold Reservations (`reservation_decision` guest + registered inbox support) -> Fulfilment Receipt & Incident Resolution -> Historical Evidence Memory (`/evidence`).
 
 ## Task 06-06D Summary (Registered Business Inbox, In-App Notifications & Dual-Channel Responses)
 
