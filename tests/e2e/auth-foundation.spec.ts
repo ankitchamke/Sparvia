@@ -40,6 +40,8 @@ test.describe("Phase 04 authentication foundation", () => {
       `/api/incidents/${sampleId}/evaluate`,
       `/api/enquiries/${sampleId}/link`,
       `/api/enquiries/${sampleId}/share`,
+      `/api/enquiries/${sampleId}/open`,
+      `/api/enquiries/${sampleId}/respond`,
     ];
 
     for (const endpoint of protectedEndpoints) {
@@ -50,6 +52,13 @@ test.describe("Phase 04 authentication foundation", () => {
         code: "UNAUTHENTICATED",
       });
     }
+
+    const inboxResponse = await request.get("/api/enquiries/inbox");
+    expect(inboxResponse.status()).toBe(401);
+    await expect(inboxResponse.json()).resolves.toEqual({
+      error: "Authentication required",
+      code: "UNAUTHENTICATED",
+    });
   });
 
   test("sign-in page renders Sparvia brand and authentication region", async ({

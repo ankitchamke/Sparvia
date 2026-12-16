@@ -34,6 +34,14 @@ describe("Navigation route matching", () => {
       { label: "Incidents", href: "/incidents" },
       { label: "Incident Workspace" },
     ]);
+    expect(getDefaultBreadcrumbs("/enquiries")).toEqual([
+      { label: "Workspace" },
+      { label: "Incoming Enquiries" },
+    ]);
+    expect(getDefaultBreadcrumbs("/enquiries/enq-123")).toEqual([
+      { label: "Incoming Enquiries", href: "/enquiries" },
+      { label: "Enquiry Workspace" },
+    ]);
     expect(getDefaultBreadcrumbs("/network/biz-123")).toEqual([
       { label: "Business Network", href: "/network" },
       { label: "Business Profile" },
@@ -102,12 +110,16 @@ describe("Authorisation-aware navigation policy", () => {
     const incidents = unassignedGroups[0].items.find(
       (i) => i.id === "incidents",
     );
+    const enquiries = unassignedGroups[0].items.find(
+      (i) => i.id === "enquiries",
+    );
     const network = unassignedGroups[0].items.find((i) => i.id === "network");
     const evidence = unassignedGroups[1].items.find((i) => i.id === "evidence");
     const demo = unassignedGroups[2].items.find((i) => i.id === "demo");
 
     expect(operations?.disabled).toBe(false);
     expect(incidents?.disabled).toBe(true);
+    expect(enquiries?.disabled).toBe(true);
     expect(network?.disabled).toBe(true);
     expect(evidence?.disabled).toBe(true);
     expect(demo?.disabled).toBe(false);

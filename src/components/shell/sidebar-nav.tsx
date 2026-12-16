@@ -8,6 +8,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { isNavItemActive, type NavGroup } from "@/lib/navigation";
 import { NavIcon } from "./nav-icon";
+import { useSupplierInbox } from "./supplier-inbox-context";
 
 export interface WorkspaceSummary {
   workspaceName: string;
@@ -42,6 +43,8 @@ export function SidebarNav({
   mode,
   onNavigate,
 }: SidebarNavProps) {
+  const supplierInbox = useSupplierInbox();
+  const actionableEnquiryCount = supplierInbox?.actionableCount ?? 0;
   const isAlwaysCompact = mode === "compact";
   const isDrawer = mode === "drawer";
   const labelVisibilityClass = isDrawer
@@ -88,6 +91,12 @@ export function SidebarNav({
             <ul className="space-y-1">
               {group.items.map((item) => {
                 const active = !item.disabled && isNavItemActive(pathname, item.href);
+                const badgeCount =
+                  !item.disabled && item.id === "enquiries"
+                    ? actionableEnquiryCount
+                    : 0;
+                const badgeLabel =
+                  badgeCount > 99 ? "99+" : String(badgeCount);
 
                 if (item.disabled) {
                   return (
@@ -126,6 +135,11 @@ export function SidebarNav({
                   <li key={item.id}>
                     <Tooltip
                       content={item.label}
+                      secondary={
+                        badgeCount > 0
+                          ? `${badgeCount} awaiting response`
+                          : undefined
+                      }
                       disabled={isDrawer}
                       className="w-full"
                       tooltipClassName={tooltipClass}
@@ -134,7 +148,11 @@ export function SidebarNav({
                         href={item.href}
                         onClick={onNavigate}
                         aria-current={active ? "page" : undefined}
-                        aria-label={item.label}
+                        aria-label={
+                          badgeCount > 0
+                            ? `${item.label} (${badgeCount} awaiting response)`
+                            : item.label
+                        }
                         className={cn(
                           "group relative flex w-full items-center rounded-lg text-sm transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-amber",
                           isDrawer
@@ -153,18 +171,44 @@ export function SidebarNav({
                             className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[#45C4B2]"
                           />
                         ) : null}
-                        <NavIcon
-                          name={item.icon}
-                          className={cn(
-                            "h-4 w-4 shrink-0",
-                            active
-                              ? "text-white"
-                              : "text-petroleum-muted group-hover:text-white",
-                          )}
-                        />
+                        <span className="relative inline-flex shrink-0 items-center justify-center">
+                          <NavIcon
+                            name={item.icon}
+                            className={cn(
+                              "h-4 w-4 shrink-0",
+                              active
+                                ? "text-white"
+                                : "text-petroleum-muted group-hover:text-white",
+                            )}
+                          />
+                          {badgeCount > 0 && !isDrawer ? (
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "absolute -top-1 -right-1 h-2 w-2 rounded-full bg-signal-amber ring-2 ring-petroleum",
+                                !isAlwaysCompact && "xl:hidden",
+                              )}
+                            />
+                          ) : null}
+                        </span>
                         <span className={cn("truncate", labelVisibilityClass)}>
                           {item.label}
                         </span>
+                        {badgeCount > 0 ? (
+                          <span
+                            data-testid="enquiries-nav-badge"
+                            className={cn(
+                              "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-signal-teal px-1.5 font-mono text-[10px] font-semibold leading-none text-white tabular-nums",
+                              isDrawer
+                                ? "ml-auto"
+                                : isAlwaysCompact
+                                  ? "sr-only"
+                                  : "sr-only xl:not-sr-only xl:ml-auto xl:inline-flex",
+                            )}
+                          >
+                            {badgeLabel}
+                          </span>
+                        ) : null}
                       </Link>
                     </Tooltip>
                   </li>

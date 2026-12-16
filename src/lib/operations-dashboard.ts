@@ -465,9 +465,13 @@ export function formatIncidentEventDescription(
     case "enquiry_shared":
       return "Enquiry link marked shared";
     case "enquiry_opened":
-      return "Supplier opened enquiry link";
+      return payload.responseChannel === "registered_inbox"
+        ? "Registered supplier opened enquiry in workspace"
+        : "Supplier opened enquiry link";
     case "enquiry_responded":
-      return "Supplier submitted availability response";
+      return payload.responseChannel === "registered_inbox"
+        ? "Registered supplier submitted availability response"
+        : "Supplier submitted availability response";
     case "enquiry_expired":
       return "Supplier enquiry expired";
     case "guest_token_issued":
@@ -475,7 +479,9 @@ export function formatIncidentEventDescription(
     case "guest_token_revoked":
       return "Scoped supplier link revoked";
     case "offer_submitted":
-      return "Supplier availability offer submitted";
+      return payload.responseChannel === "registered_inbox"
+        ? "Registered supplier availability offer submitted"
+        : "Supplier availability offer submitted";
     case "offer_reviewed": {
       if (payload.reviewStatus === "approved") {
         return "Offer technical compatibility approved";

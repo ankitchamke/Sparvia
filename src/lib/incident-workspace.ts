@@ -508,6 +508,7 @@ export interface WorkspaceCascadeCandidateItem {
   industrialArea: string;
   city: string;
   isActiveSupplier: boolean;
+  isRegisteredSupplier?: boolean;
   rank: number;
   assignedWave: 1 | 2;
   score: number;
@@ -550,6 +551,7 @@ export interface WorkspaceEnquiryItem {
   businessType: "manufacturer" | "dealer" | "workshop";
   industrialArea: string;
   city: string;
+  isRegisteredSupplier?: boolean;
   status:
     | "prepared"
     | "awaiting_response"
@@ -615,6 +617,7 @@ export interface SerializedWorkspaceEnquiryItem {
   businessType: "manufacturer" | "dealer" | "workshop";
   industrialArea: string;
   city: string;
+  isRegisteredSupplier?: boolean;
   status:
     | "prepared"
     | "awaiting_response"

@@ -126,10 +126,13 @@ export function LivingCascadeDetail({
           <p className="text-xs text-text-secondary">
             {formatBusinessTypeLabel(node.businessType)} · {node.industrialArea},{" "}
             {node.city}
+            {node.isRegisteredSupplier ? (
+              <span className="text-signal-teal"> · Registered account</span>
+            ) : null}
             {node.isWave1StillValidDuringWave2 ? (
               <span className="text-status-info-fg">
                 {" "}
-                · Wave 01 link valid until expiry
+                · Wave 01 enquiry valid until expiry
               </span>
             ) : null}
           </p>
@@ -339,12 +342,29 @@ export function LivingCascadeDetail({
           ) : null}
 
           {/* Key Link & Share Actions */}
+          {node.isRegisteredSupplier &&
+          !isExpiredEnquiry &&
+          effectiveStatus !== "responded" ? (
+            <div className="rounded-lg border border-signal-teal/25 bg-canvas/55 px-3 py-2.5 text-xs text-text-secondary">
+              <span className="font-medium text-text-primary">
+                Available in supplier inbox:
+              </span>{" "}
+              {node.supplierName} can open and respond directly from their
+              Sparvia workspace without a manual link. You can also generate a
+              backup guest link below if needed.
+            </div>
+          ) : null}
+
           {canDiscoverDispatch &&
           enquiry.canIssueOrReplaceLink &&
           !isExpiredEnquiry ? (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <Button
-                variant={hasIssuedCredential ? "secondary" : "primary"}
+                variant={
+                  node.isRegisteredSupplier || hasIssuedCredential
+                    ? "secondary"
+                    : "primary"
+                }
                 size="sm"
                 onClick={() => onGenerateLink(enquiry.id)}
                 disabled={isIssuing || isSharing}
@@ -359,7 +379,7 @@ export function LivingCascadeDetail({
 
               {effectiveStatus === "prepared" ? (
                 <Button
-                  variant="primary"
+                  variant={node.isRegisteredSupplier ? "secondary" : "primary"}
                   size="sm"
                   onClick={() => onMarkShared(enquiry.id)}
                   disabled={!canShareNow || isSharing || isIssuing}

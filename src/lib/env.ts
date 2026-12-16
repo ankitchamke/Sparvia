@@ -16,7 +16,24 @@ export type ServerEnvKey =
   | "CLERK_SECRET_KEY"
   | "DEMO_MODE"
   | "DEMO_ADMIN_CLERK_IDS"
+  | "DEMO_SUPPLIER_MEMBERSHIPS"
   | "INTEGRATION_TEST_DATABASE_HOST";
+
+export const DEMO_SUPPLIER_BUSINESS_NAMES = {
+  axiswell: "Axiswell Industrial Components",
+  "orange-city": "Orange City Automation & Controls",
+  mechora: "Mechora Industrial Services",
+  "central-india": "Central India Packaging Works",
+} as const;
+
+export type DemoSupplierBusinessKey =
+  keyof typeof DEMO_SUPPLIER_BUSINESS_NAMES;
+
+export interface DemoSupplierMembershipMapping {
+  businessKey: DemoSupplierBusinessKey;
+  businessName: (typeof DEMO_SUPPLIER_BUSINESS_NAMES)[DemoSupplierBusinessKey];
+  clerkUserId: string;
+}
 
 /**
  * Reads a required server environment variable by name and throws an error
@@ -62,6 +79,92 @@ export function parseDemoAdminClerkIds(
 }
 
 /**
+ * Parses DEMO_SUPPLIER_MEMBERSHIPS (`key=clerk_user_id,...`) into validated
+ * non-requester demo business mappings. Fails closed on malformed entries,
+ * unknown or requester business keys, duplicate entries, or overlap with
+ * DEMO_ADMIN_CLERK_IDS without ever reflecting raw Clerk IDs in error strings.
+ */
+export function parseDemoSupplierMemberships(
+  raw: string | undefined = process.env.DEMO_SUPPLIER_MEMBERSHIPS,
+  adminRaw: string | undefined = process.env.DEMO_ADMIN_CLERK_IDS,
+): DemoSupplierMembershipMapping[] {
+  if (!raw || raw.trim().length === 0) {
+    return [];
+  }
+
+  const adminIds = new Set(parseDemoAdminClerkIds(adminRaw));
+  const seenBusinessKeys = new Set<DemoSupplierBusinessKey>();
+  const seenUserIds = new Set<string>();
+  const mappings: DemoSupplierMembershipMapping[] = [];
+
+  for (const segment of raw.split(",")) {
+    const trimmed = segment.trim();
+    if (!trimmed) {
+      continue;
+    }
+
+    const eqIndex = trimmed.indexOf("=");
+    if (eqIndex <= 0 || eqIndex === trimmed.length - 1) {
+      throw new Error(
+        "Malformed DEMO_SUPPLIER_MEMBERSHIPS entry; expected businessKey=clerkUserId pairs.",
+      );
+    }
+
+    const afterEq = trimmed.slice(eqIndex + 1);
+    if (afterEq.includes("=")) {
+      throw new Error(
+        "Malformed DEMO_SUPPLIER_MEMBERSHIPS entry; unexpected '=' character.",
+      );
+    }
+
+    const rawKey = trimmed.slice(0, eqIndex).trim().toLowerCase();
+    const clerkUserId = afterEq.trim();
+
+    if (!(rawKey in DEMO_SUPPLIER_BUSINESS_NAMES)) {
+      throw new Error(
+        `Invalid DEMO_SUPPLIER_MEMBERSHIPS business key "${rawKey}". Allowed supplier keys: axiswell, orange-city, mechora, central-india.`,
+      );
+    }
+
+    if (!clerkUserId) {
+      throw new Error(
+        "Malformed DEMO_SUPPLIER_MEMBERSHIPS entry; Clerk user ID cannot be empty.",
+      );
+    }
+
+    const businessKey = rawKey as DemoSupplierBusinessKey;
+
+    if (seenBusinessKeys.has(businessKey)) {
+      throw new Error(
+        `Duplicate DEMO_SUPPLIER_MEMBERSHIPS configuration for business key "${businessKey}".`,
+      );
+    }
+
+    if (seenUserIds.has(clerkUserId)) {
+      throw new Error(
+        "Ambiguous DEMO_SUPPLIER_MEMBERSHIPS configuration: one Clerk account cannot map to multiple businesses.",
+      );
+    }
+
+    if (adminIds.has(clerkUserId)) {
+      throw new Error(
+        "Conflicting DEMO_SUPPLIER_MEMBERSHIPS configuration: a Clerk account in DEMO_ADMIN_CLERK_IDS cannot also be mapped as a supplier.",
+      );
+    }
+
+    seenBusinessKeys.add(businessKey);
+    seenUserIds.add(clerkUserId);
+    mappings.push({
+      businessKey,
+      businessName: DEMO_SUPPLIER_BUSINESS_NAMES[businessKey],
+      clerkUserId,
+    });
+  }
+
+  return mappings;
+}
+
+/**
  * Validates optional server environment keys without breaking static builds
  * or exposing credential values.
  */
@@ -74,6 +177,10 @@ export function parseServerEnv(
     CLERK_SECRET_KEY: env.CLERK_SECRET_KEY?.trim() || undefined,
     DEMO_MODE: parseDemoMode(env.DEMO_MODE),
     DEMO_ADMIN_CLERK_IDS: parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS),
+    DEMO_SUPPLIER_MEMBERSHIPS: parseDemoSupplierMemberships(
+      env.DEMO_SUPPLIER_MEMBERSHIPS,
+      env.DEMO_ADMIN_CLERK_IDS,
+    ),
     INTEGRATION_TEST_DATABASE_HOST:
       env.INTEGRATION_TEST_DATABASE_HOST?.trim() || undefined,
   };

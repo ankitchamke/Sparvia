@@ -14,6 +14,7 @@ import {
 import { getDb, type SparviaDatabase } from "@/db";
 import {
   businesses,
+  businessMemberships,
   cascadeCandidates,
   cascadeWaves,
   enquiries,
@@ -347,6 +348,26 @@ export async function getIncidentWorkspaceData(
       asc(cascadeCandidates.supplierBusinessId),
     );
 
+  const candidateSupplierIds = [
+    ...new Set(candidateRows.map((row) => row.supplierBusinessId)),
+  ];
+  const registeredSupplierRows =
+    candidateSupplierIds.length > 0
+      ? await db
+          .selectDistinct({ businessId: businessMemberships.businessId })
+          .from(businessMemberships)
+          .where(
+            and(
+              eq(businessMemberships.workspaceId, ctx.workspaceId),
+              inArray(businessMemberships.businessId, candidateSupplierIds),
+              eq(businessMemberships.role, "operator"),
+            ),
+          )
+      : [];
+  const registeredSupplierIds = new Set(
+    registeredSupplierRows.map((row) => row.businessId),
+  );
+
   const candidates: WorkspaceCascadeCandidateItem[] = candidateRows.map(
     (row) => ({
       id: row.id,
@@ -356,6 +377,7 @@ export async function getIncidentWorkspaceData(
       industrialArea: row.industrialArea,
       city: row.city,
       isActiveSupplier: row.isActiveSupplier,
+      isRegisteredSupplier: registeredSupplierIds.has(row.supplierBusinessId),
       rank: row.rank,
       assignedWave: row.assignedWave === 2 ? 2 : 1,
       score: row.score,
@@ -624,6 +646,7 @@ export async function getIncidentWorkspaceData(
         businessType: row.businessType,
         industrialArea: row.industrialArea,
         city: row.city,
+        isRegisteredSupplier: registeredSupplierIds.has(row.supplierBusinessId),
         status: row.status,
         preparedAt: row.preparedAt,
         sharedAt: row.sharedAt,
@@ -812,7 +835,7 @@ export async function getIncidentSourcingSyncDigest(
     .select({
       status: incidents.status,
       version: incidents.version,
-      candidatesSig: sql<string>`coalesce((select string_agg(cc.supplier_business_id::text || ':' || cc.rank::text || ':' || cc.assigned_wave::text || ':' || case when b.active then '1' else '0' end, '|' order by cc.rank, cc.supplier_business_id) from "cascade_candidates" cc inner join "businesses" b on b."workspace_id" = cc."workspace_id" and b."id" = cc."supplier_business_id" where cc."workspace_id" = "incidents"."workspace_id" and cc."incident_id" = "incidents"."id"), '')`,
+      candidatesSig: sql<string>`coalesce((select string_agg(cc.supplier_business_id::text || ':' || cc.rank::text || ':' || cc.assigned_wave::text || ':' || case when b.active then '1' else '0' end || ':' || case when exists (select 1 from "business_memberships" bm where bm."workspace_id" = cc."workspace_id" and bm."business_id" = cc."supplier_business_id" and bm."role" = 'operator') then '1' else '0' end, '|' order by cc.rank, cc.supplier_business_id) from "cascade_candidates" cc inner join "businesses" b on b."workspace_id" = cc."workspace_id" and b."id" = cc."supplier_business_id" where cc."workspace_id" = "incidents"."workspace_id" and cc."incident_id" = "incidents"."id"), '')`,
       wavesSig: sql<string>`coalesce((select string_agg(cw.wave_number::text || ':' || cw.status::text, ',' order by cw.wave_number) from "cascade_waves" cw where cw."workspace_id" = "incidents"."workspace_id" and cw."incident_id" = "incidents"."id"), '')`,
       enquiriesSig: sql<string>`coalesce((select string_agg(e.id::text || ':' || e.status::text || ':' || coalesce(e.shared_at::text, '0') || ':' || coalesce(e.opened_at::text, '0') || ':' || coalesce(e.responded_at::text, '0') || ':' || coalesce(e.response_kind::text, '0') || ':' || case when e.expires_at > ${nowIso}::timestamptz then '1' else '0' end, '|' order by e.id) from "enquiries" e where e."workspace_id" = "incidents"."workspace_id" and e."incident_id" = "incidents"."id"), '')`,
       offersSig: sql<string>`coalesce((select string_agg(o.id::text || ':' || o.review_status::text || ':' || coalesce(o.withdrawn_at::text, '0') || ':' || case when o.valid_until > ${nowIso}::timestamptz then '1' else '0' end, '|' order by o.id) from "offers" o where o."workspace_id" = "incidents"."workspace_id" and o."incident_id" = "incidents"."id"), '')`,

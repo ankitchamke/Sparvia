@@ -1,11 +1,26 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 06 — Task 06-06C (Minimal Experience and Reliable Live Synchronisation)
-- **Phase Status:** Tasks 06-01 through 06-06B owner-approved; Task 06-06C implemented and awaiting owner review (Task 06-06D & Task 06-07 not started)
+- **Current Phase:** Phase 06 — Task 06-06D (Connected Business Network — Registered Supplier Inbox and In-App Notifications)
+- **Phase Status:** Tasks 06-01 through 06-06C owner-approved; Task 06-06D implemented and awaiting owner review (Task 06-07 not started)
 - **Active Branch:** Phase 06 implementation branch (manually managed by the project owner)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
 
-## Task 06-06C Summary (Reliable Live Synchronisation & Minimal Enterprise Experience)
+## Task 06-06D Summary (Registered Business Inbox, In-App Notifications & Dual-Channel Responses)
+
+- **Registered Business Authorisation & Demo Mapping (`src/server/auth/permissions.ts`, `src/lib/env.ts`, `src/server/auth/demo-provisioning.ts`, `src/server/auth/workspace.ts`):**
+  - Added `enquiries:view_assigned` and `enquiries:respond_assigned` to `operator` only (`admin` denied) without expanding requester `incidents:view_own` visibility.
+  - Added optional server-only `DEMO_SUPPLIER_MEMBERSHIPS` mapping (`axiswell`, `orange-city`, `mechora`, `central-india`) with fail-closed conflict/admin/requester validation, automatic attachment inside `provisionInitialDemoWorkspaceInTx` across fresh and restarted demo runs (`archived_at` workspace archival preserves separation), and guarded lazy attachment inside locked `resolveAuthorisedMembership`. Supplier accounts remain blocked from Demo Controls and resets (`ForbiddenError`).
+- **Derived Inbox, Shared Live Polling & API Endpoints (`src/lib/supplier-inbox.ts`, `src/lib/supplier-inbox-polling.ts`, `src/server/services/supplier-inbox.ts`, `src/app/api/enquiries/inbox/route.ts`, `src/app/api/enquiries/[id]/open/route.ts`, `src/app/api/enquiries/[id]/respond/route.ts`):**
+  - Derived actionable counts (`getAssignedEnquiryCount`), SHA-256 `syncDigest`, prioritised `/enquiries` lists (`needs_response`, `responded`, `expired`), and strict-allowlist `/enquiries/[id]` views directly from `enquiries` (no extra notification table, zero `sharedAt` requirement, zero requester downtime/ranking/competing-offer leakage).
+  - Mounted one shared `SupplierInboxProvider` in `WorkspaceShell` (`src/components/shell/supplier-inbox-context.tsx`, SSR-initialized in `(workspace)/layout.tsx`) updating both the `SidebarNav` notification badge and `/enquiries` list through a single 5s visibility/focus poll (`?mode=summary` outside `/enquiries`, `?mode=full` inside `/enquiries`), halting cleanly on `401`/`403`/`404`. Also surfaced an unobtrusive callout on `/operations` when actionable enquiries await response.
+- **Unified Transactional Response & Shared UI (`src/server/services/guest-responses.ts`, `src/components/supplier/supplier-enquiry-response-experience.tsx`, `src/lib/living-cascade.ts`, `src/components/incidents/living-cascade-detail.tsx`):**
+  - Extracted shared `persistSupplierEnquiryResponseInTx` and `recordEnquiryOpenedInTx` for both `/guest/[token]` and registered `/enquiries/[id]`, keeping strict `incidents -> enquiries -> guest_tokens` lock ordering, identical Zod/identifier/stock validation, automatic revocation of unused backup guest tokens upon registered response commit, distinct `registered_inbox` audit metadata (`src/lib/operations-dashboard.ts`), and post-commit `evaluateIncidentCascadeSystem`.
+  - Consolidated `/guest/[token]` and `/enquiries/[id]` forms via `SupplierEnquiryResponseExperience` and added safe `isRegisteredSupplier` detection in `getIncidentWorkspaceData` (never altering rankings or leaking Clerk IDs) so Living Cascade displays `"Available in supplier inbox"` as primary while preserving backup guest links.
+- **Deferred Beyond Task 06-06D:**
+  - **Task 06-07:** Integration and Security Verification.
+  - Human technical compatibility review (`POST /api/offers/[id]/review`), downtime-aware comparison, transactional single-hold reservations (`reservation_decision` tokens), fulfilment receipt, resolution outcomes, and Historical Evidence Memory (`/evidence`).
+
+## Approved Task 06-06C Summary (Reliable Live Synchronisation & Minimal Enterprise Experience)
 
 - **Root Cause & Synchronisation Fix (`src/server/services/incident-queries.ts`, `src/lib/cascade.ts`, `src/lib/cascade-polling.ts`, `src/components/incidents/use-cascade-polling.ts`):**
   - Fixed the `EvaluateCascadeInputSchema` `max(128)` failure triggered when real PostgreSQL UUIDs pushed `getIncidentSourcingSyncDigest` past 128 characters once Wave 1 started (`400 INVALID_EVALUATE_INPUT` silently ignored on every poll). Hashing the full sourcing digest (including candidates, waves, full-precision `shared_at`/`opened_at`/`responded_at`/`response_kind`/`expires_at > now`, offers, reservations, token replacement timestamps, and events) via SHA-256 produces a constant 64-character hex fingerprint across any supplier count.

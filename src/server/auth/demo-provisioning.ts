@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb, type SparviaDatabase, type SparviaTransaction } from "@/db";
 import {
   businessCapabilities,
@@ -7,6 +7,12 @@ import {
   businessMemberships,
   workspaces,
 } from "@/db/schema";
+import {
+  parseDemoAdminClerkIds,
+  parseDemoMode,
+  parseDemoSupplierMemberships,
+  type DemoSupplierMembershipMapping,
+} from "@/lib/env";
 import { ConflictError, ForbiddenError } from "./errors";
 import { canInitialiseDemoWorkspace } from "./permissions";
 
@@ -307,6 +313,13 @@ export async function provisionInitialDemoWorkspaceInTx(
       );
     }
 
+    await syncConfiguredDemoSupplierMembershipsInTx(
+      tx,
+      workspace.id,
+      clerkUserId,
+      env,
+    );
+
     const existing = existingMemberships[0];
     return {
       status: "existing",
@@ -377,12 +390,161 @@ export async function provisionInitialDemoWorkspaceInTx(
       role: businessMemberships.role,
     });
 
+  await syncConfiguredDemoSupplierMembershipsInTx(
+    tx,
+    workspace.id,
+    clerkUserId,
+    env,
+  );
+
   return {
     status: "created",
     workspace,
     business: requesterBusiness,
     membership,
   };
+}
+
+/**
+ * Attaches explicitly configured server-only demo supplier Clerk accounts to
+ * their designated businesses in an active demo workspace. Fails closed on
+ * malformed or ambiguous configurations and never attaches admin/owner accounts
+ * or grants demo reset privileges.
+ */
+export async function syncConfiguredDemoSupplierMembershipsInTx(
+  tx: SparviaTransaction,
+  workspaceId: string,
+  ownerClerkId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<void> {
+  if (!parseDemoMode(env.DEMO_MODE)) {
+    return;
+  }
+
+  const rawMappings = env.DEMO_SUPPLIER_MEMBERSHIPS?.trim();
+  if (!rawMappings) {
+    return;
+  }
+
+  let mappings: DemoSupplierMembershipMapping[];
+  try {
+    mappings = parseDemoSupplierMemberships(
+      rawMappings,
+      env.DEMO_ADMIN_CLERK_IDS,
+    );
+  } catch (error) {
+    throw new ConflictError(
+      error instanceof Error
+        ? error.message
+        : "Invalid DEMO_SUPPLIER_MEMBERSHIPS configuration",
+      "DEMO_SUPPLIER_MAPPING_INVALID",
+    );
+  }
+
+  if (mappings.length === 0) {
+    return;
+  }
+
+  const adminAllowlist = new Set(
+    parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS),
+  );
+  if (
+    mappings.some(
+      (mapping) =>
+        mapping.clerkUserId === ownerClerkId ||
+        adminAllowlist.has(mapping.clerkUserId),
+    )
+  ) {
+    throw new ConflictError(
+      "Demo administrator or workspace owner cannot be configured as a demo supplier",
+      "DEMO_SUPPLIER_MAPPING_CONFLICT",
+    );
+  }
+
+  const workspaceBusinesses = await tx
+    .select({
+      id: businesses.id,
+      name: businesses.name,
+      active: businesses.active,
+    })
+    .from(businesses)
+    .where(eq(businesses.workspaceId, workspaceId));
+
+  const businessByName = new Map(
+    workspaceBusinesses.map((business) => [business.name, business] as const),
+  );
+
+  const existingWorkspaceMemberships = await tx
+    .select({
+      id: businessMemberships.id,
+      businessId: businessMemberships.businessId,
+      clerkUserId: businessMemberships.clerkUserId,
+      role: businessMemberships.role,
+    })
+    .from(businessMemberships)
+    .where(eq(businessMemberships.workspaceId, workspaceId));
+
+  const membershipByClerkUserId = new Map(
+    existingWorkspaceMemberships.map(
+      (membership) => [membership.clerkUserId, membership] as const,
+    ),
+  );
+
+  const mappedClerkUserIds = mappings.map((mapping) => mapping.clerkUserId);
+  const conflictingExternalMemberships = await tx
+    .select({
+      clerkUserId: businessMemberships.clerkUserId,
+    })
+    .from(businessMemberships)
+    .innerJoin(
+      workspaces,
+      eq(businessMemberships.workspaceId, workspaces.id),
+    )
+    .where(
+      and(
+        inArray(businessMemberships.clerkUserId, mappedClerkUserIds),
+        isNull(workspaces.archivedAt),
+        ne(businessMemberships.workspaceId, workspaceId),
+      ),
+    );
+
+  if (conflictingExternalMemberships.length > 0) {
+    throw new ConflictError(
+      "Configured demo supplier account already belongs to another active workspace",
+      "AMBIGUOUS_MEMBERSHIP_CONTEXT",
+    );
+  }
+
+  for (const mapping of mappings) {
+    const targetBusiness = businessByName.get(mapping.businessName);
+    if (!targetBusiness || !targetBusiness.active) {
+      throw new ConflictError(
+        `Configured demo supplier business "${mapping.businessName}" is unavailable in active demo workspace`,
+        "DEMO_SUPPLIER_MAPPING_INVALID",
+      );
+    }
+
+    const existing = membershipByClerkUserId.get(mapping.clerkUserId);
+    if (existing) {
+      if (
+        existing.businessId !== targetBusiness.id ||
+        existing.role !== "operator"
+      ) {
+        throw new ConflictError(
+          `Existing membership for "${mapping.businessName}" conflicts with DEMO_SUPPLIER_MEMBERSHIPS`,
+          "DEMO_SUPPLIER_MAPPING_CONFLICT",
+        );
+      }
+      continue;
+    }
+
+    await tx.insert(businessMemberships).values({
+      workspaceId,
+      businessId: targetBusiness.id,
+      clerkUserId: mapping.clerkUserId,
+      role: "operator",
+    });
+  }
 }
 
 /**

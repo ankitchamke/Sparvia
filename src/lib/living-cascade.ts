@@ -30,6 +30,7 @@ export interface LivingCascadeNodeModel {
   score: number;
   routingReasons: WorkspaceCascadeCandidateItem["routingReasons"];
   isActiveSupplier: boolean;
+  isRegisteredSupplier: boolean;
   candidate: WorkspaceCascadeCandidateItem;
   enquiry: WorkspaceEnquiryItem | null;
   effectiveEnquiryStatus:
@@ -243,6 +244,9 @@ export function buildLivingCascadeModel({
   ): LivingCascadeNodeModel {
     const enquiry = enquiryBySupplierId.get(candidate.supplierBusinessId) ?? null;
     const assignedWave: 1 | 2 = candidate.assignedWave === 2 ? 2 : 1;
+    const isRegisteredSupplier = Boolean(
+      candidate.isRegisteredSupplier ?? enquiry?.isRegisteredSupplier,
+    );
 
     if (!enquiry) {
       const stale = !candidate.isActiveSupplier;
@@ -257,6 +261,7 @@ export function buildLivingCascadeModel({
         score: candidate.score,
         routingReasons: candidate.routingReasons,
         isActiveSupplier: candidate.isActiveSupplier,
+        isRegisteredSupplier,
         candidate,
         enquiry: null,
         effectiveEnquiryStatus: null,
@@ -303,6 +308,7 @@ export function buildLivingCascadeModel({
           score: candidate.score,
           routingReasons: candidate.routingReasons,
           isActiveSupplier: candidate.isActiveSupplier,
+          isRegisteredSupplier,
           candidate,
           enquiry,
           effectiveEnquiryStatus: effectiveStatus,
@@ -330,6 +336,7 @@ export function buildLivingCascadeModel({
           score: candidate.score,
           routingReasons: candidate.routingReasons,
           isActiveSupplier: candidate.isActiveSupplier,
+          isRegisteredSupplier,
           candidate,
           enquiry,
           effectiveEnquiryStatus: effectiveStatus,
@@ -357,6 +364,7 @@ export function buildLivingCascadeModel({
         score: candidate.score,
         routingReasons: candidate.routingReasons,
         isActiveSupplier: candidate.isActiveSupplier,
+        isRegisteredSupplier,
         candidate,
         enquiry,
         effectiveEnquiryStatus: effectiveStatus,
@@ -380,6 +388,7 @@ export function buildLivingCascadeModel({
         score: candidate.score,
         routingReasons: candidate.routingReasons,
         isActiveSupplier: candidate.isActiveSupplier,
+        isRegisteredSupplier,
         candidate,
         enquiry,
         effectiveEnquiryStatus: effectiveStatus,
@@ -407,13 +416,14 @@ export function buildLivingCascadeModel({
         score: candidate.score,
         routingReasons: candidate.routingReasons,
         isActiveSupplier: candidate.isActiveSupplier,
+        isRegisteredSupplier,
         candidate,
         enquiry,
         effectiveEnquiryStatus: effectiveStatus,
         visualState: "supplier_engaged",
         statusLabel: "Supplier engaged",
         secondaryHint: isWave1StillValidDuringWave2
-          ? "Wave 1 link still valid"
+          ? "Wave 1 enquiry still valid"
           : "Supplier actively reviewing",
         isWave1StillValidDuringWave2,
         isAwaitingPulse: true,
@@ -432,14 +442,19 @@ export function buildLivingCascadeModel({
         score: candidate.score,
         routingReasons: candidate.routingReasons,
         isActiveSupplier: candidate.isActiveSupplier,
+        isRegisteredSupplier,
         candidate,
         enquiry,
         effectiveEnquiryStatus: effectiveStatus,
         visualState: "awaiting_response",
         statusLabel: "Awaiting response",
-        secondaryHint: isWave1StillValidDuringWave2
-          ? "Wave 1 link still valid"
-          : "Shared manually",
+        secondaryHint: isRegisteredSupplier
+          ? isWave1StillValidDuringWave2
+            ? "Wave 1 valid · Inbox & link"
+            : "Active in inbox & shared"
+          : isWave1StillValidDuringWave2
+            ? "Wave 1 link still valid"
+            : "Shared manually",
         isWave1StillValidDuringWave2,
         isAwaitingPulse: true,
       };
@@ -457,12 +472,15 @@ export function buildLivingCascadeModel({
         score: candidate.score,
         routingReasons: candidate.routingReasons,
         isActiveSupplier: candidate.isActiveSupplier,
+        isRegisteredSupplier,
         candidate,
         enquiry,
         effectiveEnquiryStatus: effectiveStatus,
         visualState: "link_ready",
-        statusLabel: "Link ready",
-        secondaryHint: "Ready to share & confirm",
+        statusLabel: isRegisteredSupplier ? "Inbox & link ready" : "Link ready",
+        secondaryHint: isRegisteredSupplier
+          ? "Inbox active · Backup link ready"
+          : "Ready to share & confirm",
         isWave1StillValidDuringWave2,
         isAwaitingPulse: false,
       };
@@ -479,14 +497,19 @@ export function buildLivingCascadeModel({
       score: candidate.score,
       routingReasons: candidate.routingReasons,
       isActiveSupplier: candidate.isActiveSupplier,
+      isRegisteredSupplier,
       candidate,
       enquiry,
       effectiveEnquiryStatus: effectiveStatus,
       visualState: "prepared_no_link",
-      statusLabel: "Prepare link",
-      secondaryHint: isWave1StillValidDuringWave2
-        ? "Valid until expiry"
-        : "Generate guest link",
+      statusLabel: isRegisteredSupplier ? "In supplier inbox" : "Prepare link",
+      secondaryHint: isRegisteredSupplier
+        ? isWave1StillValidDuringWave2
+          ? "Inbox active · Valid"
+          : "Available in supplier inbox"
+        : isWave1StillValidDuringWave2
+          ? "Valid until expiry"
+          : "Generate guest link",
       isWave1StillValidDuringWave2,
       isAwaitingPulse: false,
     };

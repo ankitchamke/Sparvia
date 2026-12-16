@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  ArrowLeft,
   Ban,
   CheckCircle2,
   Clock,
@@ -9,8 +10,9 @@ import {
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
+import Link from "next/link";
 import { LocalDateTime } from "@/components/incidents/elapsed-downtime";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Panel, PanelContent } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 
@@ -26,10 +28,17 @@ export type GuestUnavailableReason =
 export function GuestUnavailableScreen({
   reason,
   onRetry,
+  channel = "guest_link",
+  backHref,
+  backLabel = "Back to Incoming Enquiries",
 }: {
   reason: GuestUnavailableReason;
   onRetry?: () => void;
+  channel?: "guest_link" | "registered_inbox";
+  backHref?: string;
+  backLabel?: string;
 }) {
+  const isRegistered = channel === "registered_inbox";
   const copy: Record<
     GuestUnavailableReason,
     {
@@ -53,9 +62,12 @@ export function GuestUnavailableScreen({
     not_found: {
       badge: "Unavailable",
       variant: "neutral",
-      title: "Enquiry link not available",
-      description:
-        "This enquiry link could not be matched to an active request.",
+      title: isRegistered
+        ? "Enquiry not available"
+        : "Enquiry link not available",
+      description: isRegistered
+        ? "This enquiry is not assigned to your active business or could not be found."
+        : "This enquiry link could not be matched to an active request.",
       hint: "If you believe this is an error, contact the requesting factory directly.",
       icon: Lock,
     },
@@ -71,9 +83,12 @@ export function GuestUnavailableScreen({
     expired: {
       badge: "Expired",
       variant: "warning",
-      title: "This enquiry link has expired",
-      description:
-        "The time window allowed for submitting an availability confirmation through this link has passed.",
+      title: isRegistered
+        ? "This supplier enquiry has expired"
+        : "This enquiry link has expired",
+      description: isRegistered
+        ? "The time window allowed for submitting an availability confirmation for this enquiry has passed."
+        : "The time window allowed for submitting an availability confirmation through this link has passed.",
       hint: "Please contact the requesting business directly if you can still supply this component.",
       icon: Clock,
     },
@@ -132,14 +147,23 @@ export function GuestUnavailableScreen({
           {config.hint}
         </div>
 
-        {reason === "temporary_error" && onRetry ? (
-          <div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {reason === "temporary_error" && onRetry ? (
             <Button variant="secondary" size="md" onClick={onRetry}>
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Retry loading enquiry
             </Button>
-          </div>
-        ) : null}
+          ) : null}
+          {backHref ? (
+            <Link
+              href={backHref}
+              className={buttonVariants({ variant: "secondary", size: "md" })}
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              {backLabel}
+            </Link>
+          ) : null}
+        </div>
       </PanelContent>
     </Panel>
   );
@@ -150,12 +174,19 @@ export function GuestAlreadySubmittedScreen({
   requestingBusinessName,
   supplierBusinessName,
   respondedAtIso,
+  channel = "guest_link",
+  backHref,
+  backLabel = "Back to Incoming Enquiries",
 }: {
   reference: string;
   requestingBusinessName: string;
   supplierBusinessName: string;
   respondedAtIso: string | null;
+  channel?: "guest_link" | "registered_inbox";
+  backHref?: string;
+  backLabel?: string;
 }) {
+  const isRegistered = channel === "registered_inbox";
   return (
     <Panel>
       <PanelContent className="space-y-4 py-6 sm:py-7">
@@ -181,9 +212,9 @@ export function GuestAlreadySubmittedScreen({
         </div>
 
         <p className="text-sm leading-relaxed text-text-secondary">
-          Your availability response for this enquiry has already been recorded.
-          Each scoped link permits a single submission so duplicate responses
-          cannot overwrite prior confirmations.
+          {isRegistered
+            ? "Your availability response for this enquiry has already been recorded. Duplicate responses cannot overwrite prior confirmations."
+            : "Your availability response for this enquiry has already been recorded. Each scoped link permits a single submission so duplicate responses cannot overwrite prior confirmations."}
         </p>
 
         {respondedAtIso ? (
@@ -193,6 +224,18 @@ export function GuestAlreadySubmittedScreen({
               iso={respondedAtIso}
               className="font-mono font-medium text-text-primary"
             />
+          </div>
+        ) : null}
+
+        {backHref ? (
+          <div>
+            <Link
+              href={backHref}
+              className={buttonVariants({ variant: "secondary", size: "md" })}
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              {backLabel}
+            </Link>
           </div>
         ) : null}
       </PanelContent>
@@ -207,6 +250,8 @@ export function GuestSubmittedConfirmationScreen({
   responseKind,
   respondedAtIso,
   offerValidUntilIso,
+  backHref,
+  backLabel = "Back to Incoming Enquiries",
 }: {
   reference: string;
   requestingBusinessName: string;
@@ -214,6 +259,8 @@ export function GuestSubmittedConfirmationScreen({
   responseKind: "exact" | "alternative" | "unavailable";
   respondedAtIso: string;
   offerValidUntilIso: string | null;
+  backHref?: string;
+  backLabel?: string;
 }) {
   const isOffer = responseKind === "exact" || responseKind === "alternative";
 
@@ -295,6 +342,18 @@ export function GuestSubmittedConfirmationScreen({
             </div>
           ) : null}
         </dl>
+
+        {backHref ? (
+          <div>
+            <Link
+              href={backHref}
+              className={buttonVariants({ variant: "secondary", size: "md" })}
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              {backLabel}
+            </Link>
+          </div>
+        ) : null}
       </PanelContent>
     </Panel>
   );

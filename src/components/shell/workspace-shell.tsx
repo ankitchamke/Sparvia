@@ -19,6 +19,7 @@ import {
   type NavGroup,
 } from "@/lib/navigation";
 import { SidebarNav, type WorkspaceSummary } from "./sidebar-nav";
+import { SupplierInboxProvider } from "./supplier-inbox-context";
 import { TopBarProvider, useTopBarOverride } from "./top-bar-context";
 
 export interface WorkspaceShellProps {
@@ -28,6 +29,8 @@ export interface WorkspaceShellProps {
   primaryEmail: string | null;
   workspaceSummary: WorkspaceSummary | null;
   contextConflict: boolean;
+  canViewAssignedEnquiries?: boolean;
+  initialActionableEnquiryCount?: number;
   children: ReactNode;
 }
 
@@ -294,10 +297,19 @@ function WorkspaceShellInner({
   );
 }
 
-export function WorkspaceShell(props: WorkspaceShellProps) {
+export function WorkspaceShell({
+  canViewAssignedEnquiries = false,
+  initialActionableEnquiryCount = 0,
+  ...props
+}: WorkspaceShellProps) {
   return (
     <TopBarProvider>
-      <WorkspaceShellInner {...props} />
+      <SupplierInboxProvider
+        enabled={canViewAssignedEnquiries}
+        initialActionableCount={initialActionableEnquiryCount}
+      >
+        <WorkspaceShellInner {...props} />
+      </SupplierInboxProvider>
     </TopBarProvider>
   );
 }
