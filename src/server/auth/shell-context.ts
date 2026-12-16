@@ -10,6 +10,7 @@ import {
 } from "./permissions";
 import {
   type AuthorisedWorkspaceContext,
+  canActivateDemoSupplierMembership,
   resolveAuthorisedMembership,
 } from "./workspace";
 
@@ -19,6 +20,7 @@ export interface WorkspaceShellServerContext {
   userDisplayLabel: string;
   demoModeEnabled: boolean;
   demoProvisioningEligible: boolean;
+  demoSupplierActivationEligible?: boolean;
   canAccessDemo: boolean;
   membership: AuthorisedWorkspaceContext | null;
   contextConflict: boolean;
@@ -55,10 +57,32 @@ export const getWorkspaceShellContext = cache(
 
     const demoModeEnabled = parseDemoMode();
     const demoProvisioningEligible = canInitialiseDemoWorkspace(userId);
+    let contextConflict = membershipResult.contextConflict;
+    let demoSupplierActivationEligible = false;
+
+    if (
+      !membershipResult.membership &&
+      !contextConflict &&
+      !demoProvisioningEligible &&
+      demoModeEnabled &&
+      typeof canActivateDemoSupplierMembership === "function"
+    ) {
+      try {
+        demoSupplierActivationEligible =
+          await canActivateDemoSupplierMembership(userId);
+      } catch (error) {
+        if (error instanceof ConflictError) {
+          contextConflict = true;
+        } else {
+          throw error;
+        }
+      }
+    }
+
     const canAccessDemo = canAccessDemoControls(
       userId,
       membershipResult.membership,
-      { contextConflict: membershipResult.contextConflict },
+      { contextConflict },
     );
 
     return {
@@ -67,9 +91,10 @@ export const getWorkspaceShellContext = cache(
       userDisplayLabel,
       demoModeEnabled,
       demoProvisioningEligible,
+      demoSupplierActivationEligible,
       canAccessDemo,
       membership: membershipResult.membership,
-      contextConflict: membershipResult.contextConflict,
+      contextConflict,
     };
   },
 );

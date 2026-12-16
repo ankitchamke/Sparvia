@@ -1,15 +1,12 @@
+"use client";
+
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { LocalDateTime } from "@/components/incidents/elapsed-downtime";
-import { buttonVariants } from "@/components/ui/button";
-import {
-  Panel,
-  PanelContent,
-  PanelFooter,
-  PanelHeader,
-} from "@/components/ui/panel";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Panel, PanelContent, PanelFooter, PanelHeader } from "@/components/ui/panel";
 import { SectionHeader } from "@/components/ui/section-header";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/cn";
 import {
   type IncidentActivityItem,
@@ -29,6 +26,8 @@ export interface IncidentActivityTimelineProps {
   timelineOffset: number;
 }
 
+const COMPACT_TIMELINE_RECENT_COUNT = 5;
+
 export function IncidentActivityTimeline({
   incidentId,
   events,
@@ -39,9 +38,28 @@ export function IncidentActivityTimeline({
   timelineTotalPages,
   timelineOffset,
 }: IncidentActivityTimelineProps) {
+  const [expandedRecent, setExpandedRecent] = useState(false);
+
+  const isPagedView = showingAllEvents || timelineTotalPages > 1 || timelineOffset > 0;
+  const recentDescending = isPagedView
+    ? events
+    : [...events].reverse();
+  const hiddenCompactCount =
+    !isPagedView && !expandedRecent
+      ? Math.max(0, recentDescending.length - COMPACT_TIMELINE_RECENT_COUNT)
+      : 0;
+  const displayedEvents =
+    !isPagedView && !expandedRecent
+      ? recentDescending.slice(0, COMPACT_TIMELINE_RECENT_COUNT)
+      : recentDescending;
+
   const showFooter =
-    totalEventsCount > TIMELINE_DEFAULT_LIMIT &&
-    (hasMoreEvents || showingAllEvents || timelineTotalPages > 1 || timelineOffset > 0);
+    totalEventsCount > TIMELINE_DEFAULT_LIMIT ||
+    hiddenCompactCount > 0 ||
+    expandedRecent ||
+    hasMoreEvents ||
+    showingAllEvents ||
+    timelineTotalPages > 1;
   const rangeStart = totalEventsCount === 0 ? 0 : timelineOffset + 1;
   const rangeEnd = timelineOffset + events.length;
 
@@ -50,29 +68,41 @@ export function IncidentActivityTimeline({
       <PanelHeader>
         <SectionHeader
           headingId="activity-timeline-heading"
-          title="Activity Timeline"
-          description="Activity and updates for this incident."
+          title="Recent activity"
           badge={
-            <StatusBadge variant="neutral">
-              {totalEventsCount}{" "}
-              {totalEventsCount === 1 ? "event" : "events"}
-            </StatusBadge>
+            <span className="font-mono text-xs text-text-secondary">
+              {totalEventsCount}
+            </span>
+          }
+          actions={
+            !isPagedView && totalEventsCount > COMPACT_TIMELINE_RECENT_COUNT ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setExpandedRecent((prev) => !prev)}
+              >
+                {expandedRecent
+                  ? "Show recent"
+                  : `View all (${Math.min(totalEventsCount, TIMELINE_DEFAULT_LIMIT)})`}
+              </Button>
+            ) : null
           }
         />
       </PanelHeader>
 
-      {events.length === 0 ? (
+      {displayedEvents.length === 0 ? (
         <PanelContent className="py-5">
           <p className="text-sm text-text-secondary">
-            No operational activity events have been recorded for this incident
-            yet.
+            No operational activity recorded yet.
           </p>
         </PanelContent>
       ) : (
-        <PanelContent>
-          <ol className="relative space-y-4 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[5px] before:w-px before:bg-border">
-            {events.map((event, index) => {
-              const isLatest = index === events.length - 1;
+        <PanelContent className="py-4 sm:py-4">
+          <ol className="relative space-y-3 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[5px] before:w-px before:bg-border/80">
+            {displayedEvents.map((event, index) => {
+              const isLatest = isPagedView
+                ? index === displayedEvents.length - 1
+                : index === 0;
               const actorLabel = getActorLabel(event.actorType);
 
               return (
@@ -83,21 +113,21 @@ export function IncidentActivityTimeline({
                       "absolute top-1.5 -left-5 inline-flex h-2.5 w-2.5 rounded-full border",
                       isLatest
                         ? "border-signal-teal bg-signal-teal"
-                        : "border-text-secondary/40 bg-surface",
+                        : "border-text-secondary/35 bg-surface",
                     )}
                   />
                   <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-medium text-text-primary">
+                    <div className="min-w-0 flex flex-wrap items-baseline gap-x-2">
+                      <p className="text-xs font-medium text-text-primary">
                         {event.description}
                       </p>
-                      <p className="text-xs text-text-secondary">
-                        Actor: {actorLabel}
-                      </p>
+                      <span className="text-[11px] text-text-secondary">
+                        · {actorLabel}
+                      </span>
                     </div>
                     <LocalDateTime
                       iso={event.createdAt.toISOString()}
-                      className="shrink-0 font-mono text-xs tabular-nums text-text-secondary"
+                      className="shrink-0 font-mono text-[11px] tabular-nums text-text-secondary"
                     />
                   </div>
                 </li>
@@ -109,11 +139,10 @@ export function IncidentActivityTimeline({
 
       {showFooter ? (
         <PanelFooter>
-          <p className="font-mono text-xs text-text-secondary">
-            Showing {rangeStart}–{rangeEnd} of {totalEventsCount} events
-            {timelineTotalPages > 1
-              ? ` · Page ${timelinePage} of ${timelineTotalPages}`
-              : null}
+          <p className="font-mono text-[11px] text-text-secondary">
+            {isPagedView
+              ? `Showing ${rangeStart}–${rangeEnd} of ${totalEventsCount}${timelineTotalPages > 1 ? ` · Page ${timelinePage} of ${timelineTotalPages}` : ""}`
+              : `Showing ${displayedEvents.length} of ${totalEventsCount} events`}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {timelineTotalPages > 1 ? (
@@ -146,16 +175,16 @@ export function IncidentActivityTimeline({
                   href={`/incidents/${incidentId}#activity-timeline`}
                   className={buttonVariants({ variant: "ghost", size: "sm" })}
                 >
-                  Show first {TIMELINE_DEFAULT_LIMIT}
+                  Recent view
                 </Link>
               </>
-            ) : hasMoreEvents ? (
+            ) : hasMoreEvents && (expandedRecent || !isPagedView) ? (
               totalEventsCount <= TIMELINE_EXPANDED_PAGE_SIZE ? (
                 <Link
                   href={`/incidents/${incidentId}?events=all#activity-timeline`}
                   className={buttonVariants({ variant: "secondary", size: "sm" })}
                 >
-                  Show all {totalEventsCount} events
+                  View all {totalEventsCount} events
                 </Link>
               ) : (
                 <Link
@@ -165,14 +194,14 @@ export function IncidentActivityTimeline({
                   Browse all {totalEventsCount} events
                 </Link>
               )
-            ) : (
+            ) : isPagedView ? (
               <Link
                 href={`/incidents/${incidentId}#activity-timeline`}
                 className={buttonVariants({ variant: "secondary", size: "sm" })}
               >
-                Show first {TIMELINE_DEFAULT_LIMIT}
+                Recent view
               </Link>
-            )}
+            ) : null}
           </div>
         </PanelFooter>
       ) : null}

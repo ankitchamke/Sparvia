@@ -50,6 +50,7 @@ describe("Environment configuration validation", () => {
       CLERK_SECRET_KEY: undefined,
       DEMO_MODE: true,
       DEMO_ADMIN_CLERK_IDS: [],
+      DEMO_SUPPLIER_MEMBERSHIPS: [],
       INTEGRATION_TEST_DATABASE_HOST: undefined,
     });
     expect(parsePublicEnv({})).toEqual({

@@ -65,9 +65,6 @@ export function SummaryStrip({ summary }: SummaryStripProps) {
                 {metric.value}
               </span>
             </dd>
-            <p className="mt-0.5 text-[11px] text-text-secondary">
-              {metric.helper}
-            </p>
           </div>
         ))}
       </dl>

@@ -1,13 +1,19 @@
 import "server-only";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, type SparviaDatabase } from "@/db";
+import { getDb, type SparviaDatabase, type SparviaDbOrTx } from "@/db";
 import {
   businesses,
   businessMemberships,
   incidents,
   workspaces,
 } from "@/db/schema";
+import {
+  parseDemoAdminClerkIds,
+  parseDemoMode,
+  parseDemoSupplierMemberships,
+  type DemoSupplierMembershipMapping,
+} from "@/lib/env";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { assertPermission, type MembershipRole } from "./permissions";
 
@@ -48,6 +54,7 @@ export async function resolveAuthorisedMembership(
   clerkUserId: string,
   options: MembershipLookupOptions = {},
   db: SparviaDatabase = getDb(),
+  env: Record<string, string | undefined> = process.env,
 ): Promise<AuthorisedWorkspaceContext | null> {
   if (!clerkUserId || clerkUserId.trim().length === 0) {
     return null;
@@ -110,6 +117,30 @@ export async function resolveAuthorisedMembership(
   }
 
   const row = rows[0];
+  if (parseDemoMode(env.DEMO_MODE ?? "") && row.workspaceMode === "demo") {
+    const adminIds = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS ?? "");
+    const isAdminOwnedDemo = adminIds.includes(row.workspaceOwnerClerkId);
+    const isNonOwnerParticipant =
+      clerkUserId !== row.workspaceOwnerClerkId && !adminIds.includes(clerkUserId);
+
+    if (isAdminOwnedDemo && isNonOwnerParticipant) {
+      const mappings = parseSafeDemoSupplierMappings(env);
+      const configured = mappings.find((m) => m.clerkUserId === clerkUserId);
+      if (!configured) {
+        return null;
+      }
+      if (
+        row.businessName !== configured.businessName ||
+        row.role !== "operator"
+      ) {
+        throw new ConflictError(
+          "Existing membership conflicts with configured DEMO_SUPPLIER_MEMBERSHIPS",
+          "DEMO_SUPPLIER_MAPPING_CONFLICT",
+        );
+      }
+    }
+  }
+
   return {
     clerkUserId,
     workspaceId: row.workspaceId,
@@ -124,6 +155,119 @@ export async function resolveAuthorisedMembership(
   };
 }
 
+function parseSafeDemoSupplierMappings(
+  env: Record<string, string | undefined>,
+): DemoSupplierMembershipMapping[] {
+  try {
+    return parseDemoSupplierMemberships(
+      env.DEMO_SUPPLIER_MEMBERSHIPS ?? "",
+      env.DEMO_ADMIN_CLERK_IDS ?? "",
+    );
+  } catch (error) {
+    throw new ConflictError(
+      error instanceof Error
+        ? error.message
+        : "Invalid DEMO_SUPPLIER_MEMBERSHIPS configuration",
+      "DEMO_SUPPLIER_MAPPING_INVALID",
+    );
+  }
+}
+
+/**
+ * Strictly read-only eligibility check determining whether a verified Clerk user
+ * has a configured DEMO_SUPPLIER_MEMBERSHIPS mapping ready to activate in a
+ * single active demo workspace via explicit POST mutation (never mutates during
+ * SSR or GET).
+ */
+export async function canActivateDemoSupplierMembership(
+  clerkUserId: string,
+  db: SparviaDatabase = getDb(),
+  env: Record<string, string | undefined> = process.env,
+): Promise<boolean> {
+  if (!clerkUserId || !parseDemoMode(env.DEMO_MODE ?? "")) {
+    return false;
+  }
+
+  const rawMappings = env.DEMO_SUPPLIER_MEMBERSHIPS?.trim();
+  if (!rawMappings) {
+    return false;
+  }
+
+  const mappings = parseSafeDemoSupplierMappings(env);
+  const mapping = mappings.find((item) => item.clerkUserId === clerkUserId);
+  if (!mapping) {
+    return false;
+  }
+
+  const adminIds = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS ?? "");
+  if (adminIds.length === 0 || adminIds.includes(clerkUserId)) {
+    return false;
+  }
+
+  const existingRows = await db
+    .select({ id: businessMemberships.id })
+    .from(businessMemberships)
+    .innerJoin(
+      workspaces,
+      eq(businessMemberships.workspaceId, workspaces.id),
+    )
+    .where(
+      and(
+        eq(businessMemberships.clerkUserId, clerkUserId),
+        isNull(workspaces.archivedAt),
+      ),
+    )
+    .limit(1);
+
+  if (existingRows.length > 0) {
+    return false;
+  }
+
+  const activeDemoWorkspaces = await db
+    .select({
+      id: workspaces.id,
+      ownerClerkId: workspaces.ownerClerkId,
+    })
+    .from(workspaces)
+    .where(
+      and(
+        eq(workspaces.mode, "demo"),
+        isNull(workspaces.archivedAt),
+        inArray(workspaces.ownerClerkId, adminIds),
+      ),
+    );
+
+  if (activeDemoWorkspaces.length === 0) {
+    return false;
+  }
+
+  if (activeDemoWorkspaces.length > 1) {
+    throw new ConflictError(
+      "Multiple active demo workspaces exist; cannot safely resolve supplier activation",
+      "AMBIGUOUS_DEMO_WORKSPACE_STATE",
+    );
+  }
+
+  const targetWorkspace = activeDemoWorkspaces[0];
+  if (targetWorkspace.ownerClerkId === clerkUserId) {
+    return false;
+  }
+
+  const [targetBusiness] = await db
+    .select({ id: businesses.id })
+    .from(businesses)
+    .where(
+      and(
+        eq(businesses.workspaceId, targetWorkspace.id),
+        eq(businesses.name, mapping.businessName),
+        eq(businesses.active, true),
+      ),
+    )
+    .limit(1);
+
+  return Boolean(targetBusiness);
+}
+
 /**
  * Requires an active workspace and business membership, throwing 403 when absent.
  */
@@ -131,8 +275,9 @@ export async function requireAuthorisedContext(
   clerkUserId: string,
   options: MembershipLookupOptions = {},
   db: SparviaDatabase = getDb(),
+  env: Record<string, string | undefined> = process.env,
 ): Promise<AuthorisedWorkspaceContext> {
-  const ctx = await resolveAuthorisedMembership(clerkUserId, options, db);
+  const ctx = await resolveAuthorisedMembership(clerkUserId, options, db, env);
   if (!ctx) {
     throw new ForbiddenError(
       "No active workspace membership for this account",
@@ -149,7 +294,7 @@ export async function requireAuthorisedContext(
 export async function requireWorkspaceScopedIncident(
   ctx: AuthorisedWorkspaceContext,
   incidentId: string,
-  db: SparviaDatabase = getDb(),
+  db: SparviaDbOrTx = getDb(),
 ) {
   assertPermission(ctx.role, "incidents:view_own");
 

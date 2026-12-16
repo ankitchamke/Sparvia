@@ -12,6 +12,7 @@ import type { IncidentStatus } from "@/lib/operations-dashboard";
 export interface IncidentProgressProps {
   status: IncidentStatus;
   resolutionOutcome?: IncidentResolutionOutcome | null;
+  hasDiscoveredCandidates?: boolean;
 }
 
 function StageMarker({ state }: { state: WorkflowStageState }) {
@@ -58,16 +59,19 @@ function StageMarker({ state }: { state: WorkflowStageState }) {
 export function IncidentProgress({
   status,
   resolutionOutcome,
+  hasDiscoveredCandidates,
 }: IncidentProgressProps) {
-  const progress = getIncidentWorkflowStages(status, resolutionOutcome);
+  const progress = getIncidentWorkflowStages(status, resolutionOutcome, {
+    hasDiscoveredCandidates,
+  });
 
   return (
     <Panel aria-label="Workflow progression">
       <PanelContent className="space-y-3 py-3.5 sm:py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-              Workflow Stage
+            <span className="text-xs font-medium text-text-primary">
+              Workflow stage
             </span>
             <span className="text-xs text-text-secondary">
               {progress.summaryLabel}
@@ -145,7 +149,7 @@ export function IncidentProgress({
                   </div>
                   <span
                     className={cn(
-                      "shrink-0 font-mono text-[10px] font-medium uppercase tracking-wider",
+                      "shrink-0 text-[11px] font-medium",
                       stage.state === "current"
                         ? "text-signal-teal"
                         : "text-text-secondary",
@@ -186,7 +190,7 @@ export function IncidentProgress({
               >
                 <StageMarker state={stage.state} />
                 <div className="min-w-0">
-                  <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-text-secondary">
+                  <p className="text-[11px] font-medium text-text-secondary">
                     {String(index + 1).padStart(2, "0")} · {stateLabel}
                   </p>
                   <p

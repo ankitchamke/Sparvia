@@ -6,11 +6,13 @@ import { AdminOperationsView } from "@/components/operations/admin-operations-vi
 import { RecentActivityList } from "@/components/operations/recent-activity-list";
 import { SummaryStrip } from "@/components/operations/summary-strip";
 import { WorkspaceAccessGuard } from "@/components/shell/workspace-access-guard";
+import { IncomingEnquiriesCallout } from "@/components/supplier/incoming-enquiries-callout";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { hasPermission } from "@/server/auth/permissions";
 import { getWorkspaceShellContext } from "@/server/auth/shell-context";
 import { getOperationsDashboardData } from "@/server/services/operations-dashboard";
+import { getAssignedEnquiryCount } from "@/server/services/supplier-inbox";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +42,12 @@ export default async function OperationsPage() {
     ctx.membership.role,
     "incidents:create",
   );
+  const assignedEnquiryCount = hasPermission(
+    ctx.membership.role,
+    "enquiries:view_assigned",
+  )
+    ? await getAssignedEnquiryCount(ctx.membership)
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -58,6 +66,8 @@ export default async function OperationsPage() {
           ) : undefined
         }
       />
+
+      <IncomingEnquiriesCallout initialCount={assignedEnquiryCount} />
 
       <SummaryStrip summary={dashboard.summary} />
 

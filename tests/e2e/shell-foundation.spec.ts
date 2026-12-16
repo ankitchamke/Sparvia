@@ -6,6 +6,8 @@ test.describe("Phase 05-01 application shell route boundaries and auth regressio
     "/incidents",
     "/incidents/new",
     "/incidents/00000000-0000-0000-0000-000000000000",
+    "/enquiries",
+    "/enquiries/00000000-0000-0000-0000-000000000000",
     "/network",
     "/network/00000000-0000-0000-0000-000000000000",
     "/evidence",

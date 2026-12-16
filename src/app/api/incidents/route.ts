@@ -8,6 +8,8 @@ import {
   IncidentValidationError,
 } from "@/server/services/incidents";
 
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
+
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
@@ -23,7 +25,7 @@ export async function POST(request: Request) {
           error: "Invalid JSON request payload.",
           code: "INVALID_JSON",
         },
-        { status: 400 },
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
 
@@ -41,7 +43,10 @@ export async function POST(request: Request) {
           createdAt: result.incident.createdAt.toISOString(),
         },
       },
-      { status: result.status === "created" ? 201 : 200 },
+      {
+        status: result.status === "created" ? 201 : 200,
+        headers: NO_STORE_HEADERS,
+      },
     );
   } catch (error) {
     if (error instanceof IncidentValidationError) {
@@ -51,10 +56,12 @@ export async function POST(request: Request) {
           code: error.code,
           fieldErrors: error.fieldErrors,
         },
-        { status: error.status },
+        { status: error.status, headers: NO_STORE_HEADERS },
       );
     }
 
-    return toAuthErrorResponse(error);
+    const res = toAuthErrorResponse(error);
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   }
 }

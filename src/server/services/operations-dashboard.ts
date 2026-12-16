@@ -36,6 +36,7 @@ export function getIncidentSignalColumns(nowIso: string) {
         where e."workspace_id" = "incidents"."workspace_id"
           and e."incident_id" = "incidents"."id"
           and e."status" = 'prepared'
+          and e."expires_at" > ${nowIso}::timestamptz
       )`,
     awaitingEnquiriesCount: sql<number>`(
         select count(*)::int from "enquiries" e

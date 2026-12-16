@@ -1,6 +1,6 @@
 import { Layers } from "lucide-react";
 import Link from "next/link";
-import { IncidentWorkspaceView } from "@/components/incidents/incident-workspace-view";
+import { LiveIncidentWorkspace } from "@/components/incidents/live-incident-workspace";
 import { WorkspaceAccessGuard } from "@/components/shell/workspace-access-guard";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -107,9 +107,10 @@ export default async function IncidentDetailPage({
   }
 
   return (
-    <IncidentWorkspaceView
-      data={workspaceData}
+    <LiveIncidentWorkspace
+      initialData={workspaceData}
       justCreated={resolvedSearch.created === "1"}
+      defaultAcceleratedDemo={resolvedSearch.demoTiming === "accelerated_demo"}
     />
   );
 }

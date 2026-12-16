@@ -95,6 +95,8 @@ describe("Reconciled RBAC permission matrix", () => {
     "incidents:view_own",
     "incidents:create",
     "enquiries:discover_dispatch",
+    "enquiries:view_assigned",
+    "enquiries:respond_assigned",
     "offers:review",
     "offers:compare",
     "reservations:request",

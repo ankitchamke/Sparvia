@@ -8,6 +8,10 @@ import {
 import * as schema from "./schema";
 
 export type SparviaDatabase = NodePgDatabase<typeof schema>;
+export type SparviaTransaction = Parameters<
+  Parameters<SparviaDatabase["transaction"]>[0]
+>[0];
+export type SparviaDbOrTx = SparviaDatabase | SparviaTransaction;
 
 const globalForDb = globalThis as unknown as {
   sparviaPool?: Pool;

@@ -2,6 +2,7 @@ import {
   Activity,
   Building2,
   History,
+  Inbox,
   Siren,
   SlidersHorizontal,
 } from "lucide-react";
@@ -18,6 +19,8 @@ export function NavIcon({ name, className }: NavIconProps) {
       return <Activity className={className} aria-hidden="true" />;
     case "incidents":
       return <Siren className={className} aria-hidden="true" />;
+    case "enquiries":
+      return <Inbox className={className} aria-hidden="true" />;
     case "network":
       return <Building2 className={className} aria-hidden="true" />;
     case "evidence":

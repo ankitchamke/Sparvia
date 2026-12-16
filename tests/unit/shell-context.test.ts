@@ -4,6 +4,7 @@ import { ConflictError } from "@/server/auth/errors";
 const mockAuth = vi.fn();
 const mockCurrentUser = vi.fn();
 const mockResolveAuthorisedMembership = vi.fn();
+const mockCanActivateDemoSupplierMembership = vi.fn();
 const mockRedirect = vi.fn((url: string) => {
   throw new Error(`NEXT_REDIRECT:${url}`);
 });
@@ -26,6 +27,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/server/auth/workspace", () => ({
   resolveAuthorisedMembership: (userId: string) =>
     mockResolveAuthorisedMembership(userId),
+  canActivateDemoSupplierMembership: (userId: string) =>
+    mockCanActivateDemoSupplierMembership(userId),
 }));
 
 describe("getWorkspaceShellContext behaviour across account states", () => {
@@ -36,6 +39,8 @@ describe("getWorkspaceShellContext behaviour across account states", () => {
     mockAuth.mockReset();
     mockCurrentUser.mockReset();
     mockResolveAuthorisedMembership.mockReset();
+    mockCanActivateDemoSupplierMembership.mockReset();
+    mockCanActivateDemoSupplierMembership.mockResolvedValue(false);
     mockRedirect.mockClear();
     process.env.DEMO_MODE = "true";
     process.env.DEMO_ADMIN_CLERK_IDS = "user_demo_admin";

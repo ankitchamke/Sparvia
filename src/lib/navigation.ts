@@ -1,6 +1,7 @@
 export type NavIconKey =
   | "operations"
   | "incidents"
+  | "enquiries"
   | "network"
   | "evidence"
   | "demo";
@@ -83,14 +84,24 @@ export function buildNavigationGroups(
   ];
 
   if (!isAdminOnly) {
-    workspaceItems.push({
-      id: "incidents",
-      label: "Incidents",
-      href: "/incidents",
-      icon: "incidents",
-      disabled: membershipDisabled,
-      disabledReason: membershipDisabled ? membershipReason : undefined,
-    });
+    workspaceItems.push(
+      {
+        id: "incidents",
+        label: "Incidents",
+        href: "/incidents",
+        icon: "incidents",
+        disabled: membershipDisabled,
+        disabledReason: membershipDisabled ? membershipReason : undefined,
+      },
+      {
+        id: "enquiries",
+        label: "Incoming Enquiries",
+        href: "/enquiries",
+        icon: "enquiries",
+        disabled: membershipDisabled,
+        disabledReason: membershipDisabled ? membershipReason : undefined,
+      },
+    );
   }
 
   workspaceItems.push({
@@ -172,6 +183,17 @@ export function getDefaultBreadcrumbs(pathname: string): BreadcrumbItem[] {
     return [
       { label: "Incidents", href: "/incidents" },
       { label: "Incident Workspace" },
+    ];
+  }
+
+  if (cleanPath === "/enquiries") {
+    return [{ label: "Workspace" }, { label: "Incoming Enquiries" }];
+  }
+
+  if (cleanPath.startsWith("/enquiries/")) {
+    return [
+      { label: "Incoming Enquiries", href: "/enquiries" },
+      { label: "Enquiry Workspace" },
     ];
   }
 

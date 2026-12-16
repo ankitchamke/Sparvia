@@ -14,11 +14,49 @@ test.describe("Phase 04 authentication foundation", () => {
   test("unauthenticated protected API request returns 401", async ({
     request,
   }) => {
-    const response = await request.post("/api/demo/initialise", {
-      data: {},
-    });
-    expect(response.status()).toBe(401);
-    await expect(response.json()).resolves.toEqual({
+    for (const endpoint of [
+      "/api/demo/initialise",
+      "/api/demo/start",
+      "/api/demo/reset",
+      "/api/demo/supplier-membership",
+    ]) {
+      const response = await request.post(endpoint, {
+        data: {},
+      });
+      expect(response.status()).toBe(401);
+      await expect(response.json()).resolves.toEqual({
+        error: "Authentication required",
+        code: "UNAUTHENTICATED",
+      });
+    }
+  });
+
+  test("unauthenticated Phase 06-03 cascade, link, and share API endpoints return 401", async ({
+    request,
+  }) => {
+    const sampleId = "11111111-1111-4111-8111-111111111111";
+    const protectedEndpoints = [
+      `/api/incidents/${sampleId}/discover`,
+      `/api/incidents/${sampleId}/dispatch`,
+      `/api/incidents/${sampleId}/evaluate`,
+      `/api/enquiries/${sampleId}/link`,
+      `/api/enquiries/${sampleId}/share`,
+      `/api/enquiries/${sampleId}/open`,
+      `/api/enquiries/${sampleId}/respond`,
+    ];
+
+    for (const endpoint of protectedEndpoints) {
+      const response = await request.post(endpoint, { data: {} });
+      expect(response.status()).toBe(401);
+      await expect(response.json()).resolves.toEqual({
+        error: "Authentication required",
+        code: "UNAUTHENTICATED",
+      });
+    }
+
+    const inboxResponse = await request.get("/api/enquiries/inbox");
+    expect(inboxResponse.status()).toBe(401);
+    await expect(inboxResponse.json()).resolves.toEqual({
       error: "Authentication required",
       code: "UNAUTHENTICATED",
     });

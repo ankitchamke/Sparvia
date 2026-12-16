@@ -7,6 +7,8 @@ export const APPLICATION_PERMISSIONS = [
   "incidents:view_own",
   "incidents:create",
   "enquiries:discover_dispatch",
+  "enquiries:view_assigned",
+  "enquiries:respond_assigned",
   "offers:review",
   "offers:compare",
   "reservations:request",
@@ -26,6 +28,8 @@ const ROLE_PERMISSIONS: Readonly<
     "incidents:view_own",
     "incidents:create",
     "enquiries:discover_dispatch",
+    "enquiries:view_assigned",
+    "enquiries:respond_assigned",
     "offers:review",
     "offers:compare",
     "reservations:request",
@@ -85,10 +89,10 @@ export function canInitialiseDemoWorkspace(
   if (!userId) {
     return false;
   }
-  if (!parseDemoMode(env.DEMO_MODE)) {
+  if (!parseDemoMode(env.DEMO_MODE ?? "")) {
     return false;
   }
-  const allowlist = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS);
+  const allowlist = parseDemoAdminClerkIds(env.DEMO_ADMIN_CLERK_IDS ?? "");
   if (allowlist.length === 0) {
     return false;
   }

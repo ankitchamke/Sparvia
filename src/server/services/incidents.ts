@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomInt } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { getDb, type SparviaDatabase } from "@/db";
+import { getDb, type SparviaDatabase, type SparviaTransaction } from "@/db";
 import { businesses, incidentEvents, incidents, workspaces } from "@/db/schema";
 import {
   type ValidatedCreateIncidentData,
@@ -154,10 +154,10 @@ export async function getRequestingBusinessProfile(
  * - Uses PostgreSQL `SAVEPOINT` collision retry on `incidents_workspace_reference_uidx`.
  * - Persists the incident and `incident_created` event atomically.
  */
-export async function createEmergencyIncident(
+export async function createEmergencyIncidentInTx(
+  tx: SparviaTransaction,
   ctx: AuthorisedWorkspaceContext,
   rawInput: unknown,
-  db: SparviaDatabase = getDb(),
   options: CreateIncidentOptions = {},
 ): Promise<CreateIncidentResult> {
   assertPermission(ctx.role, "incidents:create");
@@ -175,158 +175,168 @@ export async function createEmergencyIncident(
   const payloadHash = computeIncidentPayloadHash(data);
   const refGenerator = options.generateReference ?? (() => generateIncidentReference());
 
-  return db.transaction(async (tx) => {
-    // Re-verify active workspace and active requesting business inside tx
-    const [activeBusiness] = await tx
-      .select({ id: businesses.id })
-      .from(businesses)
-      .innerJoin(workspaces, eq(businesses.workspaceId, workspaces.id))
-      .where(
-        and(
-          eq(businesses.workspaceId, ctx.workspaceId),
-          eq(businesses.id, ctx.businessId),
-          eq(businesses.active, true),
-          isNull(workspaces.archivedAt),
-        ),
-      )
-      .limit(1);
+  // Re-verify active workspace and active requesting business inside tx
+  const [activeBusiness] = await tx
+    .select({ id: businesses.id })
+    .from(businesses)
+    .innerJoin(workspaces, eq(businesses.workspaceId, workspaces.id))
+    .where(
+      and(
+        eq(businesses.workspaceId, ctx.workspaceId),
+        eq(businesses.id, ctx.businessId),
+        eq(businesses.active, true),
+        isNull(workspaces.archivedAt),
+      ),
+    )
+    .limit(1);
 
-    if (!activeBusiness) {
-      throw new ForbiddenError(
-        "Active workspace and requesting business required to create incidents",
-        "INACTIVE_WORKSPACE_OR_BUSINESS",
-      );
-    }
-
-    // Transaction-scoped advisory lock scoped to workspace + business + submissionId
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtext('sparvia_inc_create'), hashtext(${`${ctx.workspaceId}:${ctx.businessId}:${data.clientSubmissionId}`}))`,
+  if (!activeBusiness) {
+    throw new ForbiddenError(
+      "Active workspace and requesting business required to create incidents",
+      "INACTIVE_WORKSPACE_OR_BUSINESS",
     );
+  }
 
-    const existingRows = await tx
-      .select({
-        incident: incidents,
-        eventPayload: incidentEvents.payload,
-      })
-      .from(incidentEvents)
-      .innerJoin(
-        incidents,
-        and(
-          eq(incidentEvents.workspaceId, incidents.workspaceId),
-          eq(incidentEvents.incidentId, incidents.id),
-        ),
-      )
-      .where(
-        and(
-          eq(incidentEvents.workspaceId, ctx.workspaceId),
-          eq(incidents.requestingBusinessId, ctx.businessId),
-          eq(incidentEvents.eventType, "incident_created"),
-          sql`${incidentEvents.payload}->>'submissionId' = ${data.clientSubmissionId}`,
-        ),
-      )
-      .limit(1);
+  // Transaction-scoped advisory lock scoped to workspace + business + submissionId
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext('sparvia_inc_create'), hashtext(${`${ctx.workspaceId}:${ctx.businessId}:${data.clientSubmissionId}`}))`,
+  );
 
-    if (existingRows.length === 1) {
-      const existing = existingRows[0];
-      if (existing.eventPayload.payloadHash !== payloadHash) {
-        throw new ConflictError(
-          "This submission identifier was already used for a different emergency request.",
-          "IDEMPOTENCY_KEY_CONFLICT",
-        );
-      }
+  const existingRows = await tx
+    .select({
+      incident: incidents,
+      eventPayload: incidentEvents.payload,
+    })
+    .from(incidentEvents)
+    .innerJoin(
+      incidents,
+      and(
+        eq(incidentEvents.workspaceId, incidents.workspaceId),
+        eq(incidentEvents.incidentId, incidents.id),
+      ),
+    )
+    .where(
+      and(
+        eq(incidentEvents.workspaceId, ctx.workspaceId),
+        eq(incidents.requestingBusinessId, ctx.businessId),
+        eq(incidentEvents.eventType, "incident_created"),
+        sql`${incidentEvents.payload}->>'submissionId' = ${data.clientSubmissionId}`,
+      ),
+    )
+    .limit(1);
 
-      return {
-        status: "existing",
-        incident: existing.incident,
-      };
-    }
-
-    let createdIncident: IncidentRecord | undefined;
-
-    for (let attempt = 0; attempt < MAX_REFERENCE_ATTEMPTS; attempt += 1) {
-      const reference = refGenerator(attempt);
-      const savepoint = `sp_inc_ref_${attempt}`;
-      await tx.execute(sql.raw(`SAVEPOINT ${savepoint}`));
-
-      try {
-        const [inserted] = await tx
-          .insert(incidents)
-          .values({
-            workspaceId: ctx.workspaceId,
-            requestingBusinessId: ctx.businessId,
-            reference,
-            createdBy: ctx.clerkUserId,
-            componentName: data.componentName,
-            machineName: data.machineName,
-            productionLine: data.productionLine,
-            description: data.description,
-            category: data.category,
-            manufacturer: data.manufacturer,
-            partNumber: data.partNumber,
-            normalisedPartNumber: data.normalisedPartNumber,
-            technicalSpecs: data.technicalSpecs,
-            quantity: data.quantity,
-            urgency: data.urgency,
-            collectionPreference: data.collectionPreference,
-            acceptAlternatives: data.acceptAlternatives,
-            downtimeRatePaise: data.downtimeRatePaise,
-            requiredBy: data.requiredBy,
-            downtimeStartedAt: data.downtimeStartedAt,
-            status: "open",
-            version: 1,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning();
-
-        await tx.execute(sql.raw(`RELEASE SAVEPOINT ${savepoint}`));
-        createdIncident = inserted;
-        break;
-      } catch (err) {
-        await tx.execute(sql.raw(`ROLLBACK TO SAVEPOINT ${savepoint}`));
-        await tx.execute(sql.raw(`RELEASE SAVEPOINT ${savepoint}`));
-        const pgErr = getPgErrorDetails(err);
-        if (
-          pgErr.code === "23505" &&
-          pgErr.constraint === "incidents_workspace_reference_uidx" &&
-          attempt < MAX_REFERENCE_ATTEMPTS - 1
-        ) {
-          continue;
-        }
-        throw err;
-      }
-    }
-
-    if (!createdIncident) {
+  if (existingRows.length === 1) {
+    const existing = existingRows[0];
+    if (existing.eventPayload.payloadHash !== payloadHash) {
       throw new ConflictError(
-        "Unable to allocate a unique incident reference; please retry.",
-        "REFERENCE_ALLOCATION_FAILED",
+        "This submission identifier was already used for a different emergency request.",
+        "IDEMPOTENCY_KEY_CONFLICT",
       );
     }
-
-    if (options.afterIncidentInsert) {
-      await options.afterIncidentInsert();
-    }
-
-    await tx.insert(incidentEvents).values({
-      workspaceId: ctx.workspaceId,
-      incidentId: createdIncident.id,
-      actorType: "operator",
-      actorId: ctx.clerkUserId,
-      eventType: "incident_created",
-      payload: {
-        submissionId: data.clientSubmissionId,
-        payloadHash,
-        category: createdIncident.category,
-        urgency: createdIncident.urgency,
-        quantity: createdIncident.quantity,
-      },
-      createdAt: now,
-    });
 
     return {
-      status: "created",
-      incident: createdIncident,
+      status: "existing",
+      incident: existing.incident,
     };
+  }
+
+  let createdIncident: IncidentRecord | undefined;
+
+  for (let attempt = 0; attempt < MAX_REFERENCE_ATTEMPTS; attempt += 1) {
+    const reference = refGenerator(attempt);
+    const savepoint = `sp_inc_ref_${attempt}`;
+    await tx.execute(sql.raw(`SAVEPOINT ${savepoint}`));
+
+    try {
+      const [inserted] = await tx
+        .insert(incidents)
+        .values({
+          workspaceId: ctx.workspaceId,
+          requestingBusinessId: ctx.businessId,
+          reference,
+          createdBy: ctx.clerkUserId,
+          componentName: data.componentName,
+          machineName: data.machineName,
+          productionLine: data.productionLine,
+          description: data.description,
+          category: data.category,
+          manufacturer: data.manufacturer,
+          partNumber: data.partNumber,
+          normalisedPartNumber: data.normalisedPartNumber,
+          technicalSpecs: data.technicalSpecs,
+          quantity: data.quantity,
+          urgency: data.urgency,
+          collectionPreference: data.collectionPreference,
+          acceptAlternatives: data.acceptAlternatives,
+          downtimeRatePaise: data.downtimeRatePaise,
+          requiredBy: data.requiredBy,
+          downtimeStartedAt: data.downtimeStartedAt,
+          status: "open",
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+
+      await tx.execute(sql.raw(`RELEASE SAVEPOINT ${savepoint}`));
+      createdIncident = inserted;
+      break;
+    } catch (err) {
+      await tx.execute(sql.raw(`ROLLBACK TO SAVEPOINT ${savepoint}`));
+      await tx.execute(sql.raw(`RELEASE SAVEPOINT ${savepoint}`));
+      const pgErr = getPgErrorDetails(err);
+      if (
+        pgErr.code === "23505" &&
+        pgErr.constraint === "incidents_workspace_reference_uidx" &&
+        attempt < MAX_REFERENCE_ATTEMPTS - 1
+      ) {
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  if (!createdIncident) {
+    throw new ConflictError(
+      "Unable to allocate a unique incident reference; please retry.",
+      "REFERENCE_ALLOCATION_FAILED",
+    );
+  }
+
+  if (options.afterIncidentInsert) {
+    await options.afterIncidentInsert();
+  }
+
+  await tx.insert(incidentEvents).values({
+    workspaceId: ctx.workspaceId,
+    incidentId: createdIncident.id,
+    actorType: "operator",
+    actorId: ctx.clerkUserId,
+    eventType: "incident_created",
+    payload: {
+      submissionId: data.clientSubmissionId,
+      payloadHash,
+      category: createdIncident.category,
+      urgency: createdIncident.urgency,
+      quantity: createdIncident.quantity,
+    },
+    createdAt: now,
   });
+
+  return {
+    status: "created",
+    incident: createdIncident,
+  };
+}
+
+export async function createEmergencyIncident(
+  ctx: AuthorisedWorkspaceContext,
+  rawInput: unknown,
+  db: SparviaDatabase = getDb(),
+  options: CreateIncidentOptions = {},
+): Promise<CreateIncidentResult> {
+  assertPermission(ctx.role, "incidents:create");
+  return db.transaction((tx) =>
+    createEmergencyIncidentInTx(tx, ctx, rawInput, options),
+  );
 }
