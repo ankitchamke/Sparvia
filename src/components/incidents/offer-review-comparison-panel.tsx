@@ -104,6 +104,7 @@ interface ReviewApiResponseBody {
 function toComparableOffers(
   wave1Enquiries: readonly WorkspaceEnquiryItem[],
   wave2Enquiries: readonly WorkspaceEnquiryItem[],
+  declinedOfferIds: ReadonlySet<string>,
 ): {
   items: ComparableOfferInput[];
   offerById: Map<string, WorkspaceSubmittedOfferSummary>;
@@ -142,6 +143,7 @@ function toComparableOffers(
       reviewedAt: offer.reviewedAt,
       reviewNotes: offer.reviewNotes,
       withdrawnAt: offer.withdrawnAt,
+      hasDeclinedReservation: declinedOfferIds.has(offer.id),
     });
   };
 
@@ -168,6 +170,7 @@ function getRowReviewBadge(row: ComparedOfferRow): {
   ) {
     const firstIssue = row.eligibility.exclusionReasons.find(
       (r) =>
+        r === "hold_declined" ||
         r === "insufficient_quantity" ||
         r === "arrives_after_deadline" ||
         r === "alternative_prohibited",
@@ -277,9 +280,32 @@ export function OfferReviewComparisonPanel({
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
+  const effectiveNow =
+    isClient && clientNowMs !== null
+      ? new Date(clientNowMs)
+      : new Date(generatedAtIso);
+
+  const effectiveReservations = reservations.map((res) => ({
+    ...res,
+    effectiveStatus: resolveEffectiveReservationStatus({
+      status: res.status,
+      decisionDeadline: res.decisionDeadline,
+      offerValidUntil: res.offerValidUntil,
+      offerWithdrawnAt: res.offerWithdrawnAt,
+      now: effectiveNow,
+    }),
+  }));
+
+  const declinedOfferIds = new Set(
+    effectiveReservations
+      .filter((r) => r.effectiveStatus === "declined")
+      .map((r) => r.offerId),
+  );
+
   const { items, offerById, supplierNotesByOfferId } = toComparableOffers(
     wave1Enquiries,
     wave2Enquiries,
+    declinedOfferIds,
   );
 
   const hasFreshUnwithdrawnOffers = items.some(
@@ -309,11 +335,6 @@ export function OfferReviewComparisonPanel({
     return null;
   }
 
-  const effectiveNow =
-    isClient && clientNowMs !== null
-      ? new Date(clientNowMs)
-      : new Date(generatedAtIso);
-
   const comparison = buildIncidentOfferComparison({
     offers: items,
     incident: {
@@ -336,16 +357,6 @@ export function OfferReviewComparisonPanel({
       o.validUntil.getTime() > effectiveNow.getTime(),
   ).length;
   const comparableCount = comparison.comparableOffers.length;
-  const effectiveReservations = reservations.map((res) => ({
-    ...res,
-    effectiveStatus: resolveEffectiveReservationStatus({
-      status: res.status,
-      decisionDeadline: res.decisionDeadline,
-      offerValidUntil: res.offerValidUntil,
-      offerWithdrawnAt: res.offerWithdrawnAt,
-      now: effectiveNow,
-    }),
-  }));
 
   const activeBlockingReservation =
     effectiveReservations.find(
@@ -1687,9 +1698,11 @@ export function OfferReviewComparisonPanel({
                   <span className="text-[11px] text-text-secondary">
                     {row.eligibility.isReservableEligible
                       ? "Eligible for hold"
-                      : row.eligibility.isHistoricalOnly
-                        ? "Historical stock only"
-                        : "Not reservable"}
+                      : row.eligibility.exclusionReasons.includes("hold_declined")
+                        ? "Hold declined"
+                        : row.eligibility.isHistoricalOnly
+                          ? "Historical stock only"
+                          : "Not reservable"}
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {row.eligibility.isReservableEligible &&

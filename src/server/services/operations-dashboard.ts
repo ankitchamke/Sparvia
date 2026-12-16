@@ -64,6 +64,13 @@ export function getIncidentSignalColumns(nowIso: string) {
           and o."quantity_confirmed" >= "incidents"."quantity"
           and (o."match_type" = 'exact' or "incidents"."accept_alternatives" = true)
           and (${nowIso}::timestamptz + (o."eta_minutes" * interval '1 minute')) <= "incidents"."required_by"
+          and not exists (
+            select 1 from "reservations" rd
+            where rd."workspace_id" = o."workspace_id"
+              and rd."incident_id" = o."incident_id"
+              and rd."offer_id" = o."id"
+              and rd."status" = 'declined'
+          )
       )`,
     pendingUnexpiredReservationsCount: sql<number>`(
         select count(*)::int from "reservations" r
@@ -353,6 +360,13 @@ export async function getOperationsDashboardData(
                     and o."quantity_confirmed" >= "incidents"."quantity"
                     and (o."match_type" = 'exact' or "incidents"."accept_alternatives" = true)
                     and (${nowIso}::timestamptz + (o."eta_minutes" * interval '1 minute')) <= "incidents"."required_by"
+                    and not exists (
+                      select 1 from "reservations" rd
+                      where rd."workspace_id" = o."workspace_id"
+                        and rd."incident_id" = o."incident_id"
+                        and rd."offer_id" = o."id"
+                        and rd."status" = 'declined'
+                    )
                   )
                 )
             )

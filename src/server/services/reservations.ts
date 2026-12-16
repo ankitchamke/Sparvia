@@ -474,6 +474,27 @@ export async function requestReservation(
         );
       }
 
+      const declinedOfferCheckRows = await tx
+        .select({ id: reservations.id })
+        .from(reservations)
+        .where(
+          and(
+            eq(reservations.workspaceId, ctx.workspaceId),
+            eq(reservations.incidentId, lockedIncident.id),
+            eq(reservations.offerId, targetOffer.id),
+            eq(reservations.status, "declined"),
+          ),
+        )
+        .limit(1);
+
+      if (declinedOfferCheckRows.length > 0) {
+        throw new ReservationError(
+          409,
+          "OFFER_RESERVATION_DECLINED",
+          "The supplier already declined a reservation hold for this offer.",
+        );
+      }
+
       const offerIsEligible = isOfferSuitableFreshApproved({
         offer: targetOffer,
         incident: {
@@ -909,9 +930,28 @@ async function persistReservationDecisionInTx(
       ),
     );
 
+  const allIncidentReservations = await tx
+    .select({
+      offerId: reservations.offerId,
+      status: reservations.status,
+    })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.workspaceId, workspaceId),
+        eq(reservations.incidentId, incidentRow.id),
+        eq(reservations.status, "declined"),
+      ),
+    );
+  const declinedOfferIds = new Set(allIncidentReservations.map((r) => r.offerId));
+  declinedOfferIds.add(targetOffer.id);
+
   const hasSuitableFreshApprovedOffer = lockedOffers.some((offer) =>
     isOfferSuitableFreshApproved({
-      offer,
+      offer: {
+        ...offer,
+        hasDeclinedReservation: declinedOfferIds.has(offer.id),
+      },
       incident: {
         quantity: incidentRow.quantity,
         acceptAlternatives: incidentRow.acceptAlternatives,

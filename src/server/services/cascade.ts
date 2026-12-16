@@ -1597,9 +1597,10 @@ async function evaluateIncidentCascadeCoreInTx(
     lockedOffers: offerRows,
   });
 
-  const reservationRows = await tx
+  const allReservationRows = await tx
     .select({
       id: reservations.id,
+      offerId: reservations.offerId,
       status: reservations.status,
     })
     .from(reservations)
@@ -1612,9 +1613,19 @@ async function evaluateIncidentCascadeCoreInTx(
           "accepted",
           "dispatched",
           "received",
+          "declined",
         ]),
       ),
     );
+
+  const reservationRows = allReservationRows.filter(
+    (r) => r.status !== "declined",
+  );
+  const declinedOfferIds = new Set(
+    allReservationRows
+      .filter((r) => r.status === "declined")
+      .map((r) => r.offerId),
+  );
 
   const persistedWave2Candidates = await tx
     .select({
@@ -1647,7 +1658,10 @@ async function evaluateIncidentCascadeCoreInTx(
 
   const hasSuitableFreshApprovedOffer = offerRows.some((offer) =>
     isOfferSuitableFreshApproved({
-      offer,
+      offer: {
+        ...offer,
+        hasDeclinedReservation: declinedOfferIds.has(offer.id),
+      },
       incident: {
         quantity: lockedIncident.quantity,
         acceptAlternatives: lockedIncident.acceptAlternatives,

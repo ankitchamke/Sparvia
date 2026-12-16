@@ -452,6 +452,8 @@ export function buildLivingCascadeModel({
           offer: enquiry.submittedOffer,
           now,
         });
+        const isDeclinedHold =
+          supplierRes && effectiveResStatus === "declined";
         const priorHoldSuffix =
           supplierRes &&
           (effectiveResStatus === "declined" ||
@@ -478,7 +480,9 @@ export function buildLivingCascadeModel({
             enquiry.responseKind === "exact"
               ? "responded_exact"
               : "responded_alternative",
-          statusLabel: offerSummary.statusLabel,
+          statusLabel: isDeclinedHold
+            ? "Hold declined"
+            : offerSummary.statusLabel,
           secondaryHint: `${offerSummary.secondaryHint}${priorHoldSuffix}`,
           isWave1StillValidDuringWave2: false,
           isAwaitingPulse: false,

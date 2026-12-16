@@ -3,6 +3,7 @@ import { isOfferSuitableFreshApproved } from "@/lib/cascade";
 export type OfferExclusionReason =
   | "withdrawn"
   | "expired"
+  | "hold_declined"
   | "rejected"
   | "pending_review"
   | "stock_unconfirmed"
@@ -46,6 +47,7 @@ export interface ComparableOfferInput {
   reviewedAt: Date | null;
   reviewNotes: string | null;
   withdrawnAt: Date | null;
+  hasDeclinedReservation?: boolean;
 }
 
 export interface ComparisonIncidentContext {
@@ -179,6 +181,7 @@ export function evaluateOfferOperationalEligibility(params: {
     | "validUntil"
     | "reviewStatus"
     | "withdrawnAt"
+    | "hasDeclinedReservation"
   >;
   incident: Pick<
     ComparisonIncidentContext,
@@ -194,6 +197,9 @@ export function evaluateOfferOperationalEligibility(params: {
   }
   if (offer.validUntil.getTime() <= now.getTime()) {
     exclusionReasons.push("expired");
+  }
+  if (offer.hasDeclinedReservation) {
+    exclusionReasons.push("hold_declined");
   }
   if (offer.reviewStatus === "rejected") {
     exclusionReasons.push("rejected");
@@ -240,6 +246,8 @@ export function formatOfferExclusionLabel(reason: OfferExclusionReason): string 
       return "Withdrawn";
     case "expired":
       return "Expired · Historical stock only";
+    case "hold_declined":
+      return "Hold declined";
     case "rejected":
       return "Technically rejected";
     case "pending_review":

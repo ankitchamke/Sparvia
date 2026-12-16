@@ -23,6 +23,7 @@ import {
   workspaces,
 } from "@/db/schema";
 import { assertSafeIntegrationDatabaseEnv } from "@/lib/env";
+import { buildIncidentOfferComparison } from "@/lib/offer-comparison";
 import { ForbiddenError, NotFoundError } from "@/server/auth/errors";
 import { resolveAuthorisedMembership } from "@/server/auth/workspace";
 import type { AuthorisedWorkspaceContext } from "@/server/auth/workspace";
@@ -31,12 +32,16 @@ import {
   restartDemoScenario,
   startDemoScenario,
 } from "@/server/services/demo-controls";
-import { getGuestEnquiryPublicView } from "@/server/services/guest-responses";
+import {
+  getGuestEnquiryPublicView,
+  submitGuestEnquiryResponse,
+} from "@/server/services/guest-responses";
 import { issueEnquiryGuestToken } from "@/server/services/guest-tokens";
 import {
   getIncidentSourcingSyncDigest,
   getIncidentWorkspaceData,
 } from "@/server/services/incident-queries";
+import { reviewSubmittedOffer } from "@/server/services/offer-review";
 import { getOperationsDashboardData } from "@/server/services/operations-dashboard";
 import { issueReservationGuestToken } from "@/server/services/reservation-tokens";
 import {
@@ -1310,5 +1315,485 @@ describe("Task 07-02 Transactional Reservations & Dual-Channel Decisions (Postgr
     } finally {
       await cleanupOwnerDemoWorkspaces(db, ownerId);
     }
+  });
+
+  it("verifies end-to-end Phase 07 demo journey: guest responses, review, downtime comparison, declined hold disqualification & Wave 2 escalation, and final accepted hold", async () => {
+    const db = drizzle(pool, { schema });
+    const ownerId = `user_demo_p07_e2e_${randomUUID().slice(0, 8)}`;
+    const supplierAccountId = `user_sup_p07_${randomUUID().slice(0, 8)}`;
+    const env = {
+      DEMO_MODE: "true",
+      DEMO_ADMIN_CLERK_IDS: ownerId,
+      DEMO_SUPPLIER_MEMBERSHIPS: `axiswell=${supplierAccountId}`,
+    };
+    const t0 = new Date("2026-12-16T10:00:00.000Z");
+
+    try {
+      const started = await startDemoScenario(
+        ownerId,
+        { startMode: "ready_to_source", timingMode: "accelerated_demo" },
+        db,
+        { now: t0, env },
+      );
+      const reqCtx = await resolveAuthorisedMembership(ownerId, {}, db, env);
+      const axisCtx = await resolveAuthorisedMembership(
+        supplierAccountId,
+        {},
+        db,
+        env,
+      );
+      expect(reqCtx).not.toBeNull();
+      expect(axisCtx).not.toBeNull();
+
+      // 1. Wave 1 enquiries: Orange City unavailable; Axiswell ₹800, 90m ETA (kept pending review initially)
+      const wsWave1 = await getIncidentWorkspaceData(
+        reqCtx!,
+        started.incidentId,
+        db,
+        { now: t0 },
+      );
+      const orangeEnq = wsWave1!.sourcing.wave1Enquiries.find((e) =>
+        e.supplierName.includes("Orange City"),
+      )!;
+      const axisEnq = wsWave1!.sourcing.wave1Enquiries.find((e) =>
+        e.supplierName.includes("Axiswell"),
+      )!;
+
+      const orangeTok = await issueEnquiryGuestToken(reqCtx!, orangeEnq.id, db, {
+        now: t0,
+      });
+      await submitGuestEnquiryResponse(
+        orangeTok.token,
+        { responseKind: "unavailable", notes: "Out of stock." },
+        db,
+        { now: new Date(t0.getTime() + 4_000) },
+      );
+
+      const axisTok = await issueEnquiryGuestToken(reqCtx!, axisEnq.id, db, {
+        now: new Date(t0.getTime() + 5_000),
+      });
+      const offerValidUntil = new Date(t0.getTime() + 2 * 60 * 60_000).toISOString();
+      await submitGuestEnquiryResponse(
+        axisTok.token,
+        {
+          responseKind: "exact",
+          actualManufacturer: "SP Industrial",
+          actualPartNumber: "SP-VFD-075",
+          technicalSpecs: { rated_power: "7.5 kW", voltage: "415 V" },
+          quantityConfirmed: 1,
+          unitPriceInr: "800",
+          transportCostInr: "0",
+          etaMinutes: 90,
+          condition: "new",
+          validUntilIso: offerValidUntil,
+          physicalStockConfirmed: true,
+        },
+        db,
+        { now: new Date(t0.getTime() + 6_000) },
+      );
+
+      // 2. Wave 1 20s deadline passes while Axiswell is still pending review -> Wave 2 initiates automatically
+      const tWave2 = new Date(t0.getTime() + 25_000);
+      const evalWave2 = await evaluateIncidentCascade(
+        reqCtx!,
+        started.incidentId,
+        db,
+        { now: tWave2 },
+      );
+      expect(evalWave2.escalatedToWave2).toBe(true);
+
+      // 3. Central India responds in Wave 2 with faster ₹1,200, 25m ETA exact offer
+      const wsWave2 = await getIncidentWorkspaceData(
+        reqCtx!,
+        started.incidentId,
+        db,
+        { now: tWave2 },
+      );
+      const centralEnq = wsWave2!.sourcing.wave2Enquiries.find((e) =>
+        e.supplierName.includes("Central India"),
+      )!;
+      const centralTok = await issueEnquiryGuestToken(
+        reqCtx!,
+        centralEnq.id,
+        db,
+        { now: new Date(tWave2.getTime() + 1_000) },
+      );
+      await submitGuestEnquiryResponse(
+        centralTok.token,
+        {
+          responseKind: "exact",
+          actualManufacturer: "SP Industrial",
+          actualPartNumber: "SP-VFD-075",
+          technicalSpecs: { rated_power: "7.5 kW", voltage: "415 V" },
+          quantityConfirmed: 1,
+          unitPriceInr: "1200",
+          transportCostInr: "0",
+          etaMinutes: 25,
+          condition: "new",
+          validUntilIso: offerValidUntil,
+          physicalStockConfirmed: true,
+        },
+        db,
+        { now: new Date(tWave2.getTime() + 2_000) },
+      );
+
+      // 4. Operator reviews & approves both offers -> downtime comparison highlights Central India (₹6,200 vs ₹18,800)
+      const tReview = new Date(tWave2.getTime() + 4_000);
+      const wsWithOffers = await getIncidentWorkspaceData(
+        reqCtx!,
+        started.incidentId,
+        db,
+        { now: tReview },
+      );
+      const axisOfferId = wsWithOffers!.sourcing.wave1Enquiries.find(
+        (e) => e.id === axisEnq.id,
+      )!.submittedOffer!.id;
+      const centralOfferId = wsWithOffers!.sourcing.wave2Enquiries.find(
+        (e) => e.id === centralEnq.id,
+      )!.submittedOffer!.id;
+
+      await reviewSubmittedOffer(
+        reqCtx!,
+        axisOfferId,
+        { decision: "approved", reviewNotes: null },
+        db,
+        { now: tReview },
+      );
+      await reviewSubmittedOffer(
+        reqCtx!,
+        centralOfferId,
+        { decision: "approved", reviewNotes: null },
+        db,
+        { now: tReview },
+      );
+
+      const wsApproved = await getIncidentWorkspaceData(
+        reqCtx!,
+        started.incidentId,
+        db,
+        { now: tReview },
+      );
+      expect(wsApproved?.incident.status).toBe("review");
+
+      const comp = buildIncidentOfferComparison({
+        offers: [
+          wsApproved!.sourcing.wave1Enquiries.find((e) => e.id === axisEnq.id)!,
+          wsApproved!.sourcing.wave2Enquiries.find(
+            (e) => e.id === centralEnq.id,
+          )!,
+        ].map((enq) => ({
+          offerId: enq.submittedOffer!.id,
+          enquiryId: enq.id,
+          supplierBusinessId: enq.supplierBusinessId,
+          supplierName: enq.supplierName,
+          businessType: enq.businessType,
+          industrialArea: enq.industrialArea,
+          city: enq.city,
+          waveNumber: enq === axisEnq ? 1 : 2,
+          matchType: enq.submittedOffer!.matchType,
+          actualManufacturer: enq.submittedOffer!.actualManufacturer,
+          actualPartNumber: enq.submittedOffer!.actualPartNumber,
+          quantityConfirmed: enq.submittedOffer!.quantityConfirmed,
+          unitPricePaise: enq.submittedOffer!.unitPricePaise,
+          transportCostPaise: enq.submittedOffer!.transportCostPaise,
+          etaMinutes: enq.submittedOffer!.etaMinutes,
+          condition: enq.submittedOffer!.condition,
+          physicalStockConfirmed: enq.submittedOffer!.physicalStockConfirmed,
+          confirmedAt: enq.submittedOffer!.confirmedAt,
+          validUntil: enq.submittedOffer!.validUntil,
+          reviewStatus: enq.submittedOffer!.reviewStatus,
+          reviewedAt: enq.submittedOffer!.reviewedAt,
+          reviewNotes: enq.submittedOffer!.reviewNotes,
+          withdrawnAt: enq.submittedOffer!.withdrawnAt,
+        })),
+        incident: {
+          quantity: wsApproved!.incident.quantity,
+          downtimeRatePaise: wsApproved!.incident.downtimeRatePaise,
+          requiredBy: wsApproved!.incident.requiredBy,
+          acceptAlternatives: wsApproved!.incident.acceptAlternatives,
+        },
+        now: tReview,
+      });
+      expect(comp.recommendedLowestCombinedOfferId).toBe(centralOfferId);
+      expect(comp.nextBestCombinedDifferencePaise).toBe(1_260_000);
+
+      // 5. Request reservation on Central India -> Central India declines via guest decision link
+      const tHold = new Date(tReview.getTime() + 1_000);
+      const holdCentral = await requestReservation(
+        reqCtx!,
+        started.incidentId,
+        { offerId: centralOfferId },
+        db,
+        { now: tHold },
+      );
+      const centralResTok = await issueReservationGuestToken(
+        reqCtx!,
+        holdCentral.reservation.id,
+        db,
+        { now: tHold },
+      );
+
+      const declinedOutcome = await submitGuestReservationDecision(
+        centralResTok.token,
+        { decision: "decline", notes: "Sold over counter 2 min ago." },
+        db,
+        { now: new Date(tHold.getTime() + 2_000) },
+      );
+      expect(declinedOutcome.receipt.status).toBe("declined");
+
+      // Declined offer cannot be reserved again, while historical offer & reservation rows stay preserved
+      await expect(
+        requestReservation(
+          reqCtx!,
+          started.incidentId,
+          { offerId: centralOfferId },
+          db,
+          { now: new Date(tHold.getTime() + 3_000) },
+        ),
+      ).rejects.toMatchObject({ code: "OFFER_RESERVATION_DECLINED" });
+
+      // 6. Operator reserves remaining eligible Axiswell offer -> Axiswell accepts via registered inbox!
+      const tHold2 = new Date(tHold.getTime() + 4_000);
+      const holdAxis = await requestReservation(
+        reqCtx!,
+        started.incidentId,
+        { offerId: axisOfferId },
+        db,
+        { now: tHold2 },
+      );
+      expect(holdAxis.workspacePatch.sourcing.shouldPoll).toBe(true);
+
+      const axisInboxBefore = await getSupplierInboxData(
+        axisCtx!,
+        { filter: "all", now: tHold2 },
+        db,
+      );
+      expect(axisInboxBefore.reservationCounts?.needsDecision).toBe(1);
+
+      const acceptTime = new Date(tHold2.getTime() + 3_000);
+      const acceptedAxis = await submitRegisteredReservationDecision(
+        axisCtx!,
+        holdAxis.reservation.id,
+        {
+          decision: "accept",
+          holdCommitmentConfirmed: true,
+          collectionWindowStart: new Date(
+            acceptTime.getTime() + 15 * 60_000,
+          ).toISOString(),
+          collectionWindowEnd: new Date(
+            acceptTime.getTime() + 45 * 60_000,
+          ).toISOString(),
+        },
+        db,
+        { now: acceptTime },
+      );
+      expect(acceptedAxis.receipt.status).toBe("accepted");
+
+      const axisInboxAfter = await getSupplierInboxData(
+        axisCtx!,
+        { filter: "all", now: acceptTime },
+        db,
+      );
+      expect(axisInboxAfter.reservationCounts?.needsDecision).toBe(0);
+      expect(axisInboxAfter.reservationCounts?.accepted).toBe(1);
+      expect(axisInboxAfter.syncDigest).not.toBe(axisInboxBefore.syncDigest);
+
+      const wsFinal = await getIncidentWorkspaceData(
+        reqCtx!,
+        started.incidentId,
+        db,
+        { now: acceptTime },
+      );
+      expect(wsFinal?.incident.status).toBe("reserved");
+      expect(wsFinal?.sourcing.shouldPoll).toBe(false);
+    } finally {
+      await cleanupOwnerDemoWorkspaces(db, ownerId);
+    }
+  }, 60_000);
+
+  it("serialises acceptance vs cancellation races, rejects offer validity expiry prior to decision, and isolates retired workspaces", async () => {
+    await withIsolatedWorkspaces(async (db, track) => {
+      const t0 = new Date("2026-12-16T10:00:00.000Z");
+
+      // A. Single-offer decline clears suitable approved status & triggers Wave 2 escalation
+      const fxWave2 = await setupReservationFixture(db, track, {
+        now: t0,
+        withWave2Candidate: true,
+        offer2ReviewStatus: "rejected",
+      });
+      const holdForDecline = await requestReservation(
+        fxWave2.requesterCtx,
+        fxWave2.incidentId,
+        { offerId: fxWave2.offer1Id },
+        db,
+        { now: t0 },
+      );
+      await submitRegisteredReservationDecision(
+        fxWave2.supplier1Ctx,
+        holdForDecline.reservation.id,
+        { decision: "decline", notes: "Committed elsewhere." },
+        db,
+        { now: new Date(t0.getTime() + 5_000) },
+      );
+      const [postDeclineInc] = await db
+        .select({ status: incidents.status })
+        .from(incidents)
+        .where(eq(incidents.id, fxWave2.incidentId));
+      expect(postDeclineInc?.status).toBe("sourcing");
+      const dashPostDecline = await getOperationsDashboardData(
+        fxWave2.requesterCtx,
+        db,
+        { now: new Date(t0.getTime() + 6_000) },
+      );
+      expect(dashPostDecline.summary.inReview).toBe(0);
+
+      // B. Offer validity expiry (before decisionDeadline) blocks acceptance cleanly without extending validity
+      const fxOfferExp = await setupReservationFixture(db, track, {
+        now: t0,
+        offer1ValidUntil: new Date(t0.getTime() + 2 * 60_000),
+      });
+      const holdOfferExp = await requestReservation(
+        fxOfferExp.requesterCtx,
+        fxOfferExp.incidentId,
+        { offerId: fxOfferExp.offer1Id },
+        db,
+        { now: t0 },
+      );
+      const tAfterOfferValidity = new Date(t0.getTime() + 3 * 60_000);
+      await expect(
+        submitRegisteredReservationDecision(
+          fxOfferExp.supplier1Ctx,
+          holdOfferExp.reservation.id,
+          {
+            decision: "accept",
+            holdCommitmentConfirmed: true,
+            collectionWindowStart: new Date(
+              tAfterOfferValidity.getTime() + 10 * 60_000,
+            ).toISOString(),
+            collectionWindowEnd: new Date(
+              tAfterOfferValidity.getTime() + 40 * 60_000,
+            ).toISOString(),
+          },
+          db,
+          { now: tAfterOfferValidity },
+        ),
+      ).rejects.toMatchObject({ status: 409, code: "OFFER_VALIDITY_EXPIRED" });
+
+      // C. Concurrent acceptance vs deadline-expiry cascade yields one coherent outcome (never both accepted & expired)
+      const fxRace = await setupReservationFixture(db, track, { now: t0 });
+      const holdRace = await requestReservation(
+        fxRace.requesterCtx,
+        fxRace.incidentId,
+        { offerId: fxRace.offer1Id },
+        db,
+        { now: t0 },
+      );
+
+      const delayHold = () =>
+        new Promise<void>((resolve) => setTimeout(resolve, 250));
+      const acceptWinStart = new Date(t0.getTime() + 20 * 60_000).toISOString();
+      const acceptWinEnd = new Date(t0.getTime() + 50 * 60_000).toISOString();
+      await Promise.allSettled([
+        submitRegisteredReservationDecision(
+          fxRace.supplier1Ctx,
+          holdRace.reservation.id,
+          {
+            decision: "accept",
+            holdCommitmentConfirmed: true,
+            collectionWindowStart: acceptWinStart,
+            collectionWindowEnd: acceptWinEnd,
+          },
+          db,
+          {
+            now: new Date(t0.getTime() + 9 * 60_000 + 59_000),
+            beforeCommitHook: delayHold,
+          },
+        ),
+        evaluateIncidentCascade(fxRace.requesterCtx, fxRace.incidentId, db, {
+          now: new Date(t0.getTime() + 10 * 60_000 + 1_000),
+          beforeCommitHook: delayHold,
+        }),
+      ]);
+
+      const [coherentRow] = await db
+        .select({ status: reservations.status })
+        .from(reservations)
+        .where(eq(reservations.id, holdRace.reservation.id));
+      const raceEvents = await db
+        .select({ eventType: incidentEvents.eventType })
+        .from(incidentEvents)
+        .where(eq(incidentEvents.incidentId, fxRace.incidentId));
+      const accCount = raceEvents.filter(
+        (e) => e.eventType === "reservation_accepted",
+      ).length;
+      const expCount = raceEvents.filter(
+        (e) => e.eventType === "reservation_expired",
+      ).length;
+      expect(
+        (coherentRow?.status === "accepted" &&
+          accCount === 1 &&
+          expCount === 0) ||
+          (coherentRow?.status === "expired" &&
+            accCount === 0 &&
+            expCount === 1),
+      ).toBe(true);
+
+      // C2. Cancelled reservation cannot be accepted afterwards
+      const fxCancelRace = await setupReservationFixture(db, track, { now: t0 });
+      const holdCancelRace = await requestReservation(
+        fxCancelRace.requesterCtx,
+        fxCancelRace.incidentId,
+        { offerId: fxCancelRace.offer1Id },
+        db,
+        { now: t0 },
+      );
+      await cancelReservation(
+        fxCancelRace.requesterCtx,
+        holdCancelRace.reservation.id,
+        { notes: "Operator chose alternative vendor." },
+        db,
+        { now: new Date(t0.getTime() + 3_000) },
+      );
+      await expect(
+        submitRegisteredReservationDecision(
+          fxCancelRace.supplier1Ctx,
+          holdCancelRace.reservation.id,
+          {
+            decision: "accept",
+            holdCommitmentConfirmed: true,
+            collectionWindowStart: acceptWinStart,
+            collectionWindowEnd: acceptWinEnd,
+          },
+          db,
+          { now: new Date(t0.getTime() + 4_000) },
+        ),
+      ).rejects.toMatchObject({ status: 409, code: "RESERVATION_CANCELLED" });
+
+      // D. Archived / retired workspace rejects reservation mutations cleanly
+      await db
+        .update(workspaces)
+        .set({ archivedAt: new Date(t0.getTime() + 10_000) })
+        .where(eq(workspaces.id, fxRace.workspaceId));
+
+      await expect(
+        submitRegisteredReservationDecision(
+          fxRace.supplier1Ctx,
+          holdRace.reservation.id,
+          { decision: "decline", notes: "Archived try" },
+          db,
+          { now: new Date(t0.getTime() + 11_000) },
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+
+      await expect(
+        cancelReservation(
+          fxRace.requesterCtx,
+          holdRace.reservation.id,
+          { notes: "Archived cancel" },
+          db,
+          { now: new Date(t0.getTime() + 11_000) },
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    });
   });
 });

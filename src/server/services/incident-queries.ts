@@ -639,10 +639,16 @@ export async function getIncidentWorkspaceData(
   const activeReservationRows = reservationRows.filter((r) =>
     ["pending", "accepted", "dispatched", "received"].includes(r.status),
   );
+  const declinedOfferIds = new Set(
+    reservationRows.filter((r) => r.status === "declined").map((r) => r.offerId),
+  );
 
   hasSuitableFreshApprovedOffer = allIncidentOffers.some((offer) =>
     isOfferSuitableFreshApproved({
-      offer,
+      offer: {
+        ...offer,
+        hasDeclinedReservation: declinedOfferIds.has(offer.id),
+      },
       incident: {
         quantity: incident.quantity,
         acceptAlternatives: incident.acceptAlternatives,

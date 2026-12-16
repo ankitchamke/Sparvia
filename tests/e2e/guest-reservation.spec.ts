@@ -310,19 +310,26 @@ test.describe("Task 07-02 Guest Reservation Decision Workflows", () => {
       );
       expect(overflowMobile).toBe(false);
 
-      // Click Accept reservation -> missing hold checkbox triggers accessible error
+      // Click Accept reservation -> missing hold checkbox displays one accessible validation message (no duplicate)
       await mobilePage
         .getByRole("button", { name: "Accept reservation" })
         .click();
       await mobilePage
         .getByRole("button", { name: "Confirm reservation hold" })
         .click();
-      await expect(
-        mobilePage
-          .getByRole("alert")
-          .filter({ hasText: /Confirm that this component/i })
-          .first(),
-      ).toBeVisible();
+      const commitmentAlerts = mobilePage
+        .getByRole("alert")
+        .filter({ hasText: /Confirm that this component/i });
+      await expect(commitmentAlerts).toHaveCount(1);
+      await expect(commitmentAlerts).toBeVisible();
+      await expect(mobilePage.locator("#accept-hold-confirmed")).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+      await expect(mobilePage.locator("#accept-hold-confirmed")).toHaveAttribute(
+        "aria-describedby",
+        "hold-commitment-err",
+      );
 
       // Verify collection DateTimePickers render cleanly before accepting
       await expect(
@@ -379,16 +386,18 @@ test.describe("Task 07-02 Guest Reservation Decision Workflows", () => {
         .getByRole("button", { name: "Decline reservation" })
         .click();
 
-      // Validation error when decline reason is blank
+      // Validation error when decline reason is blank (single accessible alert)
       await desktopPage
         .getByRole("button", { name: "Submit decline" })
         .click();
+      const declineAlerts = desktopPage
+        .getByRole("alert")
+        .filter({ hasText: /brief reason for declining/i });
+      await expect(declineAlerts).toHaveCount(1);
+      await expect(declineAlerts).toBeVisible();
       await expect(
-        desktopPage
-          .getByRole("alert")
-          .filter({ hasText: /brief reason for declining/i })
-          .first(),
-      ).toBeVisible();
+        desktopPage.locator("#decline-reservation-notes"),
+      ).toHaveAttribute("aria-invalid", "true");
 
       await desktopPage
         .locator("#decline-reservation-notes")
@@ -408,7 +417,7 @@ test.describe("Task 07-02 Guest Reservation Decision Workflows", () => {
         [fx.resDeclineId],
       );
       expect(declineDb.rows[0]?.r_status).toBe("declined");
-      expect(declineDb.rows[0]?.i_status).toBe("review");
+      expect(declineDb.rows[0]?.i_status).toBe("sourcing");
 
       // 3. Expired, revoked, cancelled & wrong-purpose guest pages render clean states
       await desktopPage.goto(`/guest/reservations/${fx.tokExpired}`);

@@ -283,8 +283,11 @@ export async function reviewSubmittedOffer(
       .orderBy(asc(offers.id))
       .for("update");
 
-    const activeReservationRows = await tx
-      .select({ id: reservations.id })
+    const incidentReservations = await tx
+      .select({
+        offerId: reservations.offerId,
+        status: reservations.status,
+      })
       .from(reservations)
       .where(
         and(
@@ -295,18 +298,32 @@ export async function reviewSubmittedOffer(
             "accepted",
             "dispatched",
             "received",
+            "declined",
           ]),
         ),
-      )
-      .limit(1);
+      );
 
-    if (activeReservationRows.length > 0) {
+    if (
+      incidentReservations.some(
+        (r) =>
+          r.status === "pending" ||
+          r.status === "accepted" ||
+          r.status === "dispatched" ||
+          r.status === "received",
+      )
+    ) {
       throw new OfferReviewError(
         409,
         "ACTIVE_RESERVATION_EXISTS",
         "Offer review cannot be changed while a reservation hold is active on this incident.",
       );
     }
+
+    const declinedOfferIds = new Set(
+      incidentReservations
+        .filter((r) => r.status === "declined")
+        .map((r) => r.offerId),
+    );
 
     // Authoritative server timestamp captured strictly after acquiring row locks
     const now = options.now ?? new Date();
@@ -372,7 +389,10 @@ export async function reviewSubmittedOffer(
 
     const hasSuitableFreshApprovedOffer = simulatedOffers.some((item) =>
       isOfferSuitableFreshApproved({
-        offer: item,
+        offer: {
+          ...item,
+          hasDeclinedReservation: declinedOfferIds.has(item.id),
+        },
         incident: {
           quantity: lockedIncident.quantity,
           acceptAlternatives: lockedIncident.acceptAlternatives,

@@ -6,6 +6,7 @@ import { POST as requestReservationPost } from "@/app/api/incidents/[id]/reserva
 import { POST as cancelReservationPost } from "@/app/api/reservations/[id]/cancel/route";
 import { POST as registeredDecisionPost } from "@/app/api/reservations/[id]/decision/route";
 import { POST as issueReservationLinkPost } from "@/app/api/reservations/[id]/link/route";
+import { deriveCascadeSummary } from "@/lib/cascade";
 import type {
   IncidentSourcingState,
   WorkspaceCascadeCandidateItem,
@@ -14,6 +15,10 @@ import type {
 } from "@/lib/incident-workspace";
 import { MAX_PAISE_INT4 } from "@/lib/incidents";
 import { buildLivingCascadeModel } from "@/lib/living-cascade";
+import {
+  buildIncidentOfferComparison,
+  type ComparableOfferInput,
+} from "@/lib/offer-comparison";
 import {
   CancelReservationInputSchema,
   computeAgreedReservationTotalPaise,
@@ -757,5 +762,243 @@ describe("Task 07-02 reservation route security & HTTP guards", () => {
     );
     expect(invalidJson.status).toBe(400);
     expect(invalidJson.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+});
+
+describe("Task 07-03 Declined hold suitability, polling & cascade status integration", () => {
+  const now = new Date("2026-12-16T10:00:00.000Z");
+
+  it("excludes offers with a declined reservation from comparison recommendation and eligibility without removing offer history", () => {
+    const baseOffer: ComparableOfferInput = {
+      offerId: "off-declined",
+      enquiryId: "enq-1",
+      supplierBusinessId: "sup-1",
+      supplierName: "Central India Packaging Works",
+      businessType: "dealer",
+      industrialArea: "Butibori MIDC",
+      city: "Nagpur",
+      waveNumber: 2,
+      matchType: "exact",
+      actualManufacturer: "SP Industrial",
+      actualPartNumber: "SP-VFD-075",
+      quantityConfirmed: 1,
+      unitPricePaise: 120_000,
+      transportCostPaise: 0,
+      etaMinutes: 25,
+      condition: "new",
+      physicalStockConfirmed: true,
+      confirmedAt: new Date(now.getTime() - 10 * 60_000),
+      validUntil: new Date(now.getTime() + 45 * 60_000),
+      reviewStatus: "approved",
+      reviewedAt: now,
+      reviewNotes: null,
+      withdrawnAt: null,
+      hasDeclinedReservation: true,
+    };
+
+    const slowerEligible: ComparableOfferInput = {
+      ...baseOffer,
+      offerId: "off-eligible",
+      enquiryId: "enq-2",
+      supplierBusinessId: "sup-2",
+      supplierName: "Axiswell Industrial Components",
+      etaMinutes: 90,
+      unitPricePaise: 80_000,
+      hasDeclinedReservation: false,
+    };
+
+    const comparison = buildIncidentOfferComparison({
+      offers: [baseOffer, slowerEligible],
+      incident: {
+        quantity: 1,
+        downtimeRatePaise: 1_200_000,
+        requiredBy: new Date(now.getTime() + 4 * 60 * 60_000),
+        acceptAlternatives: true,
+      },
+      now,
+    });
+
+    expect(comparison.comparableOffers.map((r) => r.offer.offerId)).toEqual([
+      "off-eligible",
+    ]);
+    expect(comparison.recommendedLowestCombinedOfferId).toBe("off-eligible");
+
+    const declinedRow = comparison.otherOffers.find(
+      (r) => r.offer.offerId === "off-declined",
+    );
+    expect(declinedRow?.eligibility.isReservableEligible).toBe(false);
+    expect(declinedRow?.eligibility.exclusionReasons).toContain(
+      "hold_declined",
+    );
+    expect(declinedRow?.isLowestCombinedRecommendation).toBe(false);
+    expect(declinedRow?.isLowestPurchaseSubtotal).toBe(false);
+  });
+
+  it("keeps live polling active during reservation_pending even when no enquiries remain open, and stops polling once reserved", () => {
+    const baseParams = {
+      hasWave1: true,
+      wave1Status: "complete" as const,
+      wave1ResponseDeadline: new Date(now.getTime() - 60_000),
+      hasWave2: false,
+      wave2Status: null,
+      openEnquiriesCount: 0,
+      eligibleWave2CandidatesCount: 0,
+      hasActiveReservation: true,
+      hasSuitableFreshApprovedOffer: true,
+      hasAnyFreshNonRejectedOffer: true,
+      overallSourcingEndsAt: new Date(now.getTime() + 30 * 60_000),
+      now,
+    };
+
+    const pendingSummary = deriveCascadeSummary({
+      ...baseParams,
+      incidentStatus: "reservation_pending",
+    });
+    expect(pendingSummary.progressionState).toBe("blocked_reservation");
+    expect(pendingSummary.shouldPoll).toBe(true);
+
+    const reservedSummary = deriveCascadeSummary({
+      ...baseParams,
+      incidentStatus: "reserved",
+    });
+    expect(reservedSummary.progressionState).toBe("blocked_reservation");
+    expect(reservedSummary.shouldPoll).toBe(false);
+  });
+
+  it("labels a declined reservation supplier as Hold declined in Living Cascade", () => {
+    const candidate: WorkspaceCascadeCandidateItem = {
+      id: "c-1",
+      supplierBusinessId: "sup-1",
+      supplierName: "Central India Packaging Works",
+      businessType: "dealer",
+      industrialArea: "Butibori MIDC",
+      city: "Nagpur",
+      rank: 1,
+      assignedWave: 1,
+      score: 45,
+      isActiveSupplier: true,
+      routingReasons: {
+        summary: "Matching Drives capability",
+        factors: [
+          {
+            code: "category_match",
+            detail: "Matching Drives capability",
+            weight: 30,
+          },
+        ],
+      },
+    };
+    const enq: WorkspaceEnquiryItem = {
+      id: "enq-1",
+      waveId: "w1",
+      supplierBusinessId: "sup-1",
+      supplierName: "Central India Packaging Works",
+      businessType: "dealer",
+      industrialArea: "Butibori MIDC",
+      city: "Nagpur",
+      isRegisteredSupplier: false,
+      status: "responded",
+      preparedAt: now,
+      sharedAt: now,
+      openedAt: now,
+      respondedAt: now,
+      expiresAt: new Date(now.getTime() + 30 * 60_000),
+      responseKind: "exact",
+      responseNotes: null,
+      submittedOffer: {
+        id: "off-1",
+        matchType: "exact",
+        actualManufacturer: "SP Industrial",
+        actualPartNumber: "SP-VFD-075",
+        technicalSpecs: {},
+        quantityConfirmed: 1,
+        unitPricePaise: 120_000,
+        transportCostPaise: 0,
+        etaMinutes: 25,
+        condition: "new",
+        physicalStockConfirmed: true,
+        confirmedAt: now,
+        validUntil: new Date(now.getTime() + 30 * 60_000),
+        reviewStatus: "approved",
+        reviewedAt: now,
+        reviewNotes: null,
+        withdrawnAt: null,
+      },
+      activeTokenCount: 0,
+      activeTokenExpiresAt: null,
+      revokedTokenCount: 0,
+      canIssueOrReplaceLink: false,
+      canMarkShared: false,
+    };
+    const declinedRes: WorkspaceReservationItem = {
+      id: "res-1",
+      offerId: "off-1",
+      supplierBusinessId: "sup-1",
+      supplierName: "Central India Packaging Works",
+      actualManufacturer: "SP Industrial",
+      actualPartNumber: "SP-VFD-075",
+      matchType: "exact",
+      quantity: 1,
+      agreedTotalPaise: 120_000,
+      unitPricePaise: 120_000,
+      transportCostPaise: 0,
+      etaMinutes: 25,
+      status: "declined",
+      requestedAt: now,
+      decisionDeadline: new Date(now.getTime() + 10 * 60_000),
+      acceptedAt: null,
+      collectionWindowStart: null,
+      collectionWindowEnd: null,
+      dispatchedAt: null,
+      receivedAt: null,
+      cancelledAt: null,
+      offerValidUntil: new Date(now.getTime() + 30 * 60_000),
+      offerWithdrawnAt: null,
+      notes: "Committed elsewhere",
+      isRegisteredSupplier: false,
+      activeDecisionTokenCount: 0,
+      activeDecisionTokenExpiresAt: null,
+      canIssueDecisionLink: false,
+      canCancel: false,
+    };
+
+    const model = buildLivingCascadeModel({
+      sourcing: {
+        canDiscoverDispatch: true,
+        canUseAcceleratedDemoTiming: false,
+        candidates: [candidate],
+        wave1: {
+          id: "w1",
+          waveNumber: 1,
+          status: "complete",
+          timingMode: "standard",
+          startedAt: now,
+          responseDeadline: new Date(now.getTime() + 5 * 60_000),
+          completedAt: now,
+          escalationReason: null,
+        },
+        wave2: null,
+        wave1Enquiries: [enq],
+        wave2Enquiries: [],
+        reservations: [declinedRes],
+        actions: {
+          canDiscover: false,
+          canRefreshDiscovery: false,
+          canInitiateWave1: false,
+          hasCoverageGap: false,
+        },
+        staleWave1Candidates: false,
+        overallSourcingEndsAt: new Date(now.getTime() + 30 * 60_000),
+        progressionState: "exhausted",
+        canExpandSearch: false,
+        expandSearchUnavailableReason: null,
+        eligibleWave2CandidatesCount: 0,
+        shouldPoll: false,
+      },
+      now,
+      inMemoryLinkEnquiryIds: new Set(),
+    });
+
+    expect(model.wave1Nodes[0]?.statusLabel).toBe("Hold declined");
   });
 });

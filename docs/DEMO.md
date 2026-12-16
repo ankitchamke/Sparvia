@@ -34,7 +34,7 @@ Actual wave assignments always derive from deterministic discovery and ranking (
   4. Wave 1 response deadline expires without a suitable approved offer.
   5. Wave 2 becomes eligible (Mechora Industrial Services and Central India Packaging Works at `30` pts each).
   6. Remaining suppliers respond (Mechora Industrial Services submits an alternative component subject to technical review; Central India Packaging Works submits a faster exact offer at ₹1,200, 25-minute ETA).
-  7. Later-phase technical review and downtime-aware comparison identify the preferred suitable offer (`Central India Packaging Works` on projected combined cost), and an authorised operator can request a single-active-hold reservation confirmed via the supplier's registered inbox (`/enquiries/reservations/[id]`) or guest decision link (`/guest/reservations/[token]`) ahead of Phase 08 fulfilment.
+  7. Later-phase technical review and downtime-aware comparison identify the preferred suitable offer (`Central India Packaging Works` on projected combined cost), and an authorised operator requests a single-active-hold reservation confirmed via the supplier's registered inbox (`/enquiries/reservations/[id]`) or guest decision link (`/guest/reservations/[token]`). If a supplier declines a hold, that offer is cleanly disqualified so sourcing can escalate or reserve another approved offer ahead of Phase 08 fulfilment.
 - **Historical Evidence Memory:** Surfaced strictly as historical routing evidence (90-day lookback) and never represented as confirmed live stock.
 
 ## 3. Isolation & Quick-Start Strategy (Task 06-05A & `PHASE-03-ARCHITECTURE.md` §03.16)

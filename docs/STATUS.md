@@ -1,9 +1,22 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 07 — Task 07-02 (Transactional Reservations and Dual-Channel Supplier Decisions)
-- **Phase Status:** Task 07-02 implemented on `phase/07-review-and-reservations` (Task 07-03 Reservation Lifecycle Integration and Verification and Phase 08 fulfilment pending; Phase 07 remains in progress)
+- **Current Phase:** Phase 07 Complete (Tasks 07-01, 07-02, and Task 07-03 Final Verification)
+- **Phase Status:** Tasks 07-01 through 07-03 implemented and technically verified on `phase/07-review-and-reservations` (awaiting owner sign-off and manual dual-account walkthrough before starting Phase 08)
 - **Active Branch:** `phase/07-review-and-reservations` (manually managed by the project owner)
+- **Development Freeze / Submission Targets:** Feature freeze 17 December 2026 evening; demo video & competition submission 18 December 2026 (19 December 5 PM IST retained as emergency buffer)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`
+
+## Task 07-03 Summary (Reservation Lifecycle Integration & Final Phase 07 Verification)
+
+- **Declined Reservation Offer Disqualification (`src/lib/cascade.ts`, `src/lib/offer-comparison.ts`, `src/lib/living-cascade.ts`, `src/server/services/reservations.ts`, `src/server/services/cascade.ts`, `src/server/services/offer-review.ts`, `src/server/services/incident-queries.ts`, `src/server/services/operations-dashboard.ts`, `src/components/incidents/offer-review-comparison-panel.tsx`):**
+  - Derived declined-hold status cleanly from `reservations.status = 'declined'` (preserving `offers` confirmation timestamps, review history, and historical `reservations` evidence intact without fabricating `withdrawn_at` timestamps).
+  - Updated `isOfferSuitableFreshApproved`, `evaluateOfferOperationalEligibility` (`"hold_declined"` exclusion), `requestReservation` (`409 OFFER_RESERVATION_DECLINED`), `persistReservationDecisionInTx` decline reconciliation, `evaluateIncidentCascadeCoreInTx`, `reviewSubmittedOffer`, `getOperationsDashboardData` (`approvedFreshOffersCount` & `actionableScopeWhere`), `LivingCascade` (`"Hold declined"`), and `OfferReviewComparisonPanel` (`"Approved · Hold declined"` badge, no `"Request reservation"` CTA or `"Lowest estimated total"` recommendation on declined offers) so supplier declines cleanly release the hold constraint and permit Wave 2 escalation.
+- **Reserved Polling Stop, Expiry Transitions & Validation UX (`src/lib/cascade.ts`, `src/components/supplier/reservation-decision-experience.tsx`, `tests/e2e/guest-reservation.spec.ts`):**
+  - Updated `deriveCascadeSummary` so `incidentStatus === "reserved"` (as well as `fulfilment` and `received`) sets `shouldPoll: false` even when non-responded sibling Wave 2 enquiries remain open, while `"reservation_pending"` retains live 5s polling and focus/visibility catch-up.
+  - Mapped `OFFER_VALIDITY_EXPIRED` in `ReservationDecisionExperience` directly to the expired hold state, suppressed duplicate validation `<p role="alert">` messages when inline `fieldErrors` already render for the active control, added full `aria-invalid` / `aria-describedby` associations, and tightened Playwright validation assertions (`toHaveCount(1)` without `.first()` masking).
+- **Phase 08 Readiness Verification (Zero Schema Blockers):**
+  - Confirmed existing twelve-table columns (`reservations.dispatched_at`, `reservations.received_at`, `accepted_at`, `collection_window_start`, `collection_window_end`, `incidents.resolution_outcome`, `resolved_at`, `resolution_notes`, `offers.confirmed_at`, `enquiries.responded_at`), permissions (`fulfilment:record_receipt`, `incidents:resolve`), and `incident_events` enum literals support Tasks `08-01` and `08-02` without migrations.
+  - Known remaining limitations: authenticated dual-account browser walkthrough via Clerk remains an owner verification item; hosting proxy URL-log redaction and WAF/edge throttling for `/guest/[token]` and `/guest/reservations/[token]` remain Phase 09 deployment verification items; elapsed pending deadlines catch up via interactive requests/polling without background daemons.
 
 ## Task 07-02 Summary (Transactional Reservations & Dual-Channel Supplier Decisions)
 

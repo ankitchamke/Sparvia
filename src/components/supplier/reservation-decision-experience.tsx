@@ -420,7 +420,8 @@ export function ReservationDecisionExperience({
         }
         if (
           errBody.code === "RESERVATION_EXPIRED" ||
-          errBody.code === "GUEST_RESERVATION_EXPIRED"
+          errBody.code === "GUEST_RESERVATION_EXPIRED" ||
+          errBody.code === "OFFER_VALIDITY_EXPIRED"
         ) {
           setUnavailableReason("expired");
           return;
@@ -634,10 +635,19 @@ export function ReservationDecisionExperience({
                       setErrorMessage(null);
                     }}
                     placeholder="Select start date & time"
+                    ariaDescribedBy={
+                      fieldErrors.collectionWindowStart
+                        ? "collection-window-start-err"
+                        : undefined
+                    }
                     invalid={Boolean(fieldErrors.collectionWindowStart)}
                   />
                   {fieldErrors.collectionWindowStart ? (
-                    <p className="text-status-critical-fg">
+                    <p
+                      id="collection-window-start-err"
+                      role="alert"
+                      className="text-status-critical-fg"
+                    >
                       {fieldErrors.collectionWindowStart}
                     </p>
                   ) : null}
@@ -659,10 +669,19 @@ export function ReservationDecisionExperience({
                       setErrorMessage(null);
                     }}
                     placeholder="Select end date & time"
+                    ariaDescribedBy={
+                      fieldErrors.collectionWindowEnd
+                        ? "collection-window-end-err"
+                        : undefined
+                    }
                     invalid={Boolean(fieldErrors.collectionWindowEnd)}
                   />
                   {fieldErrors.collectionWindowEnd ? (
-                    <p className="text-status-critical-fg">
+                    <p
+                      id="collection-window-end-err"
+                      role="alert"
+                      className="text-status-critical-fg"
+                    >
                       {fieldErrors.collectionWindowEnd}
                     </p>
                   ) : null}
@@ -687,15 +706,26 @@ export function ReservationDecisionExperience({
                 />
               </div>
 
-              <label className="flex items-start gap-2.5 rounded-lg border border-border bg-canvas/55 p-3 cursor-pointer">
+              <label
+                htmlFor="accept-hold-confirmed"
+                className="flex items-start gap-2.5 rounded-lg border border-border bg-canvas/55 p-3 cursor-pointer"
+              >
                 <input
+                  id="accept-hold-confirmed"
                   type="checkbox"
                   checked={holdConfirmed}
+                  aria-invalid={Boolean(fieldErrors.holdCommitmentConfirmed)}
+                  aria-describedby={
+                    fieldErrors.holdCommitmentConfirmed
+                      ? "hold-commitment-err"
+                      : undefined
+                  }
                   onChange={(e) => {
                     setHoldConfirmed(e.target.checked);
                     setFieldErrors({});
+                    setErrorMessage(null);
                   }}
-                  className="mt-0.5 h-4 w-4 rounded border-border accent-signal-teal"
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-signal-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal"
                 />
                 <span className="leading-relaxed text-text-primary">
                   I confirm this component is physically held for{" "}
@@ -705,12 +735,17 @@ export function ReservationDecisionExperience({
                 </span>
               </label>
               {fieldErrors.holdCommitmentConfirmed ? (
-                <p role="alert" className="text-status-critical-fg">
+                <p
+                  id="hold-commitment-err"
+                  role="alert"
+                  className="text-status-critical-fg"
+                >
                   {fieldErrors.holdCommitmentConfirmed}
                 </p>
               ) : null}
 
-              {errorMessage ? (
+              {errorMessage &&
+              !Object.values(fieldErrors).includes(errorMessage) ? (
                 <p role="alert" className="text-status-critical-fg">
                   {errorMessage}
                 </p>
@@ -752,6 +787,10 @@ export function ReservationDecisionExperience({
                   rows={3}
                   maxLength={MAX_RESERVATION_NOTES_LENGTH}
                   value={notes}
+                  aria-invalid={Boolean(fieldErrors.notes)}
+                  aria-describedby={
+                    fieldErrors.notes ? "decline-notes-err" : undefined
+                  }
                   onChange={(e) => {
                     setNotes(e.target.value);
                     setFieldErrors({});
@@ -761,13 +800,18 @@ export function ReservationDecisionExperience({
                   className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-primary focus:outline-2 focus:outline-signal-teal"
                 />
                 {fieldErrors.notes ? (
-                  <p role="alert" className="text-status-critical-fg">
+                  <p
+                    id="decline-notes-err"
+                    role="alert"
+                    className="text-status-critical-fg"
+                  >
                     {fieldErrors.notes}
                   </p>
                 ) : null}
               </div>
 
-              {errorMessage ? (
+              {errorMessage &&
+              !Object.values(fieldErrors).includes(errorMessage) ? (
                 <p role="alert" className="text-status-critical-fg">
                   {errorMessage}
                 </p>
