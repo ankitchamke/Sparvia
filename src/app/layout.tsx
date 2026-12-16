@@ -24,10 +24,16 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const signInUrl =
+    process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL?.trim() || "/sign-in";
+  const signInFallbackRedirectUrl =
+    process.env.NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL?.trim() ||
+    "/operations";
+
   return (
     <ClerkProvider
-      signInUrl="/sign-in"
-      signInFallbackRedirectUrl="/operations"
+      signInUrl={signInUrl}
+      signInFallbackRedirectUrl={signInFallbackRedirectUrl}
     >
       <html
         lang="en"

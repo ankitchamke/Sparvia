@@ -265,18 +265,22 @@ export function computeIncidentOperationalMetrics(
     label:
       input.incidentStatus === "cancelled"
         ? "Elapsed time until cancellation"
-        : isTerminal && !isNetworkRestored
-          ? "Downtime recorded at closure"
-          : "Total recorded downtime",
+        : isTerminal && input.resolutionOutcome === "sourced_externally"
+          ? "Elapsed time until external closure"
+          : isTerminal && !isNetworkRestored
+            ? "Elapsed time until unresolved closure"
+            : "Total recorded downtime",
     startEventLabel: "Downtime started",
     endEventLabel:
       input.incidentStatus === "cancelled"
         ? "Incident cancelled"
         : isNetworkRestored
           ? "Production restoration confirmed"
-          : isTerminal
-            ? "Incident closed"
-            : "Production restoration confirmed",
+          : isTerminal && input.resolutionOutcome === "sourced_externally"
+            ? "Closed as sourced externally"
+            : isTerminal
+              ? "Closed unresolved (line not restored)"
+              : "Production restoration confirmed",
     startAt: input.downtimeStartedAt,
     endAt: downtimeEndAt,
     isTerminal,

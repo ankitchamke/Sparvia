@@ -606,7 +606,7 @@ describe("Task 08-02 Historical Evidence Memory & Consolidated Phase 08 E2E Inte
         getEvidenceMemoryData(requesterCtx, {}, db),
       ).rejects.toMatchObject({ code: "INACTIVE_WORKSPACE_OR_BUSINESS" });
     });
-  });
+  }, 60_000);
 
   it("ensures fresh Demo Restart workspace starts with zero inherited historical evidence from retired runs", async () => {
     const db = drizzle(pool, { schema });

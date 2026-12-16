@@ -329,8 +329,7 @@ export function IncidentWorkspaceView({
                       {attention.nextActionLabel}
                     </p>
                     <p className="text-xs leading-relaxed text-text-secondary">
-                      {attention.reason} Supplier outreach, review, and reservation
-                      controls for this stage are not yet enabled.
+                      {attention.reason}
                     </p>
                   </div>
                 )}
