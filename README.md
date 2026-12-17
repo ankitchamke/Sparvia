@@ -59,6 +59,7 @@ Deterministic supplier discovery (`src/lib/supplier-discovery.ts`) scores active
 
 - **Wave 1** dispatches up to `2` top-ranked businesses under a strict server-evaluated response deadline (`15m` normal, `5m` critical, `20s` accelerated demo).
 - **Wave 2** escalates automatically when all Wave 1 suppliers report unavailable, the Wave 1 deadline elapses without a suitable approved offer, or an operator manually expands the search—bounded by the original overall sourcing window (`60m` standard, `3m` accelerated demo). Wave 2 guest tokens are never pre-issued before escalation.
+- **Smart Enquiry Sharing** (`src/lib/enquiry-share.ts`) supports manual outreach once a scoped guest link is generated in `LivingCascadeDetail`: operators can copy the link, copy a deterministic supplier-safe enquiry message (with component details, unambiguous timezone deadline, and no-account notice—excluding internal downtime rates, scores, or competing offers), or open a user-initiated WhatsApp share link (`wa.me/?text=...`) before marking the enquiry as shared.
 
 ### 2. Downtime-Aware Offer Comparison
 
@@ -201,18 +202,16 @@ erDiagram
 
 ## 9. Engineering Verification
 
-### Previously Recorded Local Release Verification (`docs/STATUS.md`, Task `09-02D`)
+### Release Verification (`Task 09-03`, Smart Enquiry Sharing)
 
-The following verification results were recorded in [docs/STATUS.md](docs/STATUS.md) on the feature-frozen release candidate (`Node.js v22.24.0`, `npm 10.9.9`, `Next.js 16.5.1`) prior to this documentation update:
+Executed locally against `Node.js v22`, `Next.js 16.5.1`, and the development Neon PostgreSQL branch:
 
-- **Unit Tests (`npm run test`):** `173` passing across `25` files (`0` failed, `0` skipped)
-- **PostgreSQL Integration Tests (`npm run test:integration`):** `78` passing across `17` files against Neon dev branch (`0` failed, `0` skipped)
+- **Unit Tests (`npm run test`):** `181` passing across `26` files (`0` failed, `0` skipped)
+- **PostgreSQL Integration Tests (`npm run test:integration`):** `78` passing across `17` files (`0` failed, `0` skipped; `tests/integration/reservations.test.ts` run with `--testTimeout=60000` for remote Neon latency)
 - **Playwright End-to-End Tests (`npm run test:e2e`):** `25` passing in Chromium (`0` failed, `0` skipped)
-- **Total Automated Suite:** `276` passing tests (`0` failed, `0` skipped)
+- **Total Automated Suite:** `284` passing tests (`0` failed, `0` skipped)
 - **Static & Build Gates:** `npm run lint`, `npm run typecheck`, and `npm run build` passed
 - **Responsive Viewports Verified (`tests/e2e/auth-foundation.spec.ts`):** `1920×1080`, `1440×900`, `1280×800`, `768×1024`, `390×844`, and `360×800`
-
-*(No application source code, schema, or test files were modified or re-executed during this documentation-only phase.)*
 
 ---
 

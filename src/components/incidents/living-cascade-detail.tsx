@@ -6,12 +6,19 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  ExternalLink,
   Link2,
+  MessageSquare,
 } from "lucide-react";
 import { LocalDateTime } from "@/components/incidents/elapsed-downtime";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import type { TechnicalSpecs } from "@/db/jsonb";
 import { formatBusinessTypeLabel } from "@/lib/business-network";
+import {
+  buildWhatsAppShareUrl,
+  formatEnquiryShareMessage,
+} from "@/lib/enquiry-share";
 import {
   formatOfferConditionLabel,
   formatOfferReviewStatusPresentation,
@@ -29,7 +36,19 @@ export interface InMemoryGuestLinkState {
   expiresAt: string;
   isReplacement: boolean;
   copied: boolean;
+  messageCopied: boolean;
   clipboardError: string | null;
+}
+
+export interface EnquiryShareContext {
+  requestingBusinessName?: string | null;
+  componentName?: string | null;
+  category?: string | null;
+  manufacturer?: string | null;
+  partNumber?: string | null;
+  technicalSpecs?: TechnicalSpecs | null;
+  quantity: number;
+  requiredByIso?: string | null;
 }
 
 export interface LivingCascadeDetailProps {
@@ -44,7 +63,9 @@ export interface LivingCascadeDetailProps {
   onSelectSupplier: (supplierBusinessId: string) => void;
   onGenerateLink: (enquiryId: string) => void;
   onCopyLink: (enquiryId: string, guestUrl: string) => void;
+  onCopyMessage: (enquiryId: string, message: string) => void;
   onMarkShared: (enquiryId: string) => void;
+  shareContext?: EnquiryShareContext;
 }
 
 function getDetailStatusBadge(node: LivingCascadeNodeModel): {
@@ -91,7 +112,9 @@ export function LivingCascadeDetail({
   onSelectSupplier,
   onGenerateLink,
   onCopyLink,
+  onCopyMessage,
   onMarkShared,
+  shareContext,
 }: LivingCascadeDetailProps) {
   const badge = getDetailStatusBadge(node);
   const currentIdx = allNodes.findIndex(
@@ -421,58 +444,145 @@ export function LivingCascadeDetail({
               responses.
             </p>
           ) : inMemoryLink ? (
-            <div className="space-y-2 rounded-lg border border-status-info-fg/25 bg-canvas/60 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-secondary">
-                <span className="font-medium text-text-primary">
-                  {inMemoryLink.isReplacement
-                    ? "Replacement link ready (previous link revoked)"
-                    : "Guest link ready"}
-                </span>
-                <span>
-                  Link expires{" "}
-                  <LocalDateTime
-                    iso={inMemoryLink.expiresAt}
-                    className="font-mono text-text-primary"
-                  />
-                </span>
-              </div>
+            (() => {
+              const shareMessage = formatEnquiryShareMessage({
+                requestingBusinessName: shareContext?.requestingBusinessName,
+                componentName: shareContext?.componentName,
+                category: shareContext?.category,
+                manufacturer: shareContext?.manufacturer,
+                partNumber: shareContext?.partNumber,
+                technicalSpecs: shareContext?.technicalSpecs,
+                quantity: shareContext?.quantity ?? 1,
+                requiredBy: shareContext?.requiredByIso ?? null,
+                guestUrl: inMemoryLink.guestUrl,
+              });
+              const whatsAppUrl = buildWhatsAppShareUrl(shareMessage);
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <input
-                  type="text"
-                  readOnly
-                  aria-label={`Guest enquiry link for ${node.supplierName}`}
-                  value={inMemoryLink.guestUrl}
-                  className="min-w-0 flex-1 rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-text-primary focus:outline-2 focus:outline-signal-teal"
-                />
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => onCopyLink(enquiry.id, inMemoryLink.guestUrl)}
-                >
-                  {inMemoryLink.copied ? (
-                    <>
-                      <Check
-                        className="h-3.5 w-3.5 text-status-confirmed-fg"
+              return (
+                <div className="space-y-2.5 rounded-lg border border-status-info-fg/25 bg-canvas/60 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-secondary">
+                    <span className="font-medium text-text-primary">
+                      {inMemoryLink.isReplacement
+                        ? "Replacement link ready (previous link revoked)"
+                        : "Guest link ready"}
+                    </span>
+                    <span>
+                      Link expires{" "}
+                      <LocalDateTime
+                        iso={inMemoryLink.expiresAt}
+                        className="font-mono text-text-primary"
+                      />
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="text"
+                      readOnly
+                      aria-label={`Guest enquiry link for ${node.supplierName}`}
+                      value={inMemoryLink.guestUrl}
+                      className="min-w-0 flex-1 rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-text-primary focus:outline-2 focus:outline-signal-teal"
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          onCopyLink(enquiry.id, inMemoryLink.guestUrl)
+                        }
+                      >
+                        {inMemoryLink.copied ? (
+                          <>
+                            <Check
+                              className="h-3.5 w-3.5 text-status-confirmed-fg"
+                              aria-hidden="true"
+                            />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                            Copy link
+                          </>
+                        )}
+                      </Button>
+
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onCopyMessage(enquiry.id, shareMessage)}
+                      >
+                        {inMemoryLink.messageCopied ? (
+                          <>
+                            <Check
+                              className="h-3.5 w-3.5 text-status-confirmed-fg"
+                              aria-hidden="true"
+                            />
+                            Message copied
+                          </>
+                        ) : (
+                          <>
+                            <MessageSquare
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            Copy message
+                          </>
+                        )}
+                      </Button>
+
+                      <a
+                        href={whatsAppUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Share enquiry with ${node.supplierName} via WhatsApp`}
+                        className={buttonVariants({
+                          variant: "secondary",
+                          size: "sm",
+                        })}
+                      >
+                        <ExternalLink
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        Share via WhatsApp
+                      </a>
+                    </div>
+                  </div>
+
+                  <details className="group border-t border-border/60 pt-2 text-xs">
+                    <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] font-medium text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-teal [&::-webkit-details-marker]:hidden">
+                      <span>Preview enquiry message</span>
+                      <ChevronDown
+                        className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
                         aria-hidden="true"
                       />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      Copy link
-                    </>
-                  )}
-                </Button>
-              </div>
+                    </summary>
+                    <pre className="mt-2 whitespace-pre-wrap rounded border border-border bg-surface p-2.5 font-sans text-[11px] leading-relaxed text-text-primary">
+                      {shareMessage}
+                    </pre>
+                  </details>
 
-              {inMemoryLink.clipboardError ? (
-                <p className="text-[11px] text-status-warning-fg">
-                  {inMemoryLink.clipboardError}
-                </p>
-              ) : null}
-            </div>
+                  <p className="text-[11px] text-text-secondary">
+                    Copying or opening WhatsApp intentionally discloses this
+                    scoped response link to {node.supplierName}. Click{" "}
+                    <span className="font-medium text-text-primary">
+                      Mark as shared
+                    </span>{" "}
+                    once sent.
+                  </p>
+
+                  {inMemoryLink.clipboardError ? (
+                    <p
+                      role="alert"
+                      className="text-[11px] text-status-warning-fg"
+                    >
+                      {inMemoryLink.clipboardError}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })()
           ) : enquiry.activeTokenCount > 0 ? (
             <p className="text-xs text-text-secondary">
               An active link was issued earlier in another session. Generate a
