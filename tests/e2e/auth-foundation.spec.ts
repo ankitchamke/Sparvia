@@ -20,40 +20,84 @@ test.describe("Phase 04 authentication foundation & public judge entry", () => {
     await page.getByRole("link", { name: /Explore Demo/i }).first().click();
     await expect(page).toHaveURL(/\/demo-preview$/);
     await expect(
-      page.getByText("Interactive product preview · Illustrative scenario"),
+      page.getByText("Experience Sparvia in 6 interactive steps"),
     ).toBeVisible();
+    await expect(page.getByText("Step 1 / 6")).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Production stopped" }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Step 1: Stoppage \(current step\)/i }),
+    ).toHaveAttribute("aria-current", "step");
 
-    // Step through all 6 stages and restart preview locally
+    // Step through all 6 stages using contextual primary actions and interactive controls
     await page.getByRole("button", { name: /Find suppliers/i }).click();
     await expect(
       page.getByRole("heading", { name: "Progressive Confirmation Cascade" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: /Review confirmed offers/i }).click();
+    await page
+      .getByRole("button", { name: /Simulate Wave 2 expansion/i })
+      .first()
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Central India Packaging Works" }),
+    ).toBeVisible();
+
+    await page
+      .getByRole("button", { name: /Request stock confirmation/i })
+      .click();
     await expect(
       page.getByRole("heading", { name: "Paper-based supplier participation" }),
     ).toBeVisible();
+    const stockCheckbox = page.getByRole("button", {
+      name: /I have physically checked that 1 unit is available/i,
+    });
+    await expect(stockCheckbox).toHaveAttribute("aria-pressed", "true");
+    await stockCheckbox.click();
+    await expect(stockCheckbox).toHaveAttribute("aria-pressed", "false");
+
     await page.getByRole("button", { name: /Compare offers/i }).click();
     await expect(
       page.getByRole("heading", { name: "Downtime-aware decision" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: /Secure the component/i }).click();
+    await page.getByRole("button", { name: /Select recovery option/i }).click();
     await expect(
       page.getByRole("heading", {
         name: "Trusted fulfilment and restoration",
       }),
     ).toBeVisible();
-    await page.getByRole("button", { name: /See how the network learns/i }).click();
+    await page.getByRole("button", { name: /Complete recovery/i }).click();
     await expect(
       page.getByRole("heading", { name: "Historical Evidence Memory" }),
     ).toBeVisible();
+    await expect(
+      page.getByText(/Recovery complete · Historical Evidence Memory updated/i),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Open Workspace/i }),
+    ).toBeVisible();
 
-    await page.getByRole("button", { name: /Restart walkthrough/i }).click();
+    // Verify backward, direct-stage keyboard, and restart navigation
+    await page.getByRole("button", { name: /Previous/i }).click();
+    await expect(
+      page.getByRole("heading", {
+        name: "Trusted fulfilment and restoration",
+      }),
+    ).toBeVisible();
+    const step2Btn = page.getByRole("button", {
+      name: /Step 2: Cascade \(completed\)/i,
+    });
+    await step2Btn.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Progressive Confirmation Cascade" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: /^Restart$/i }).click();
     await expect(
       page.getByRole("heading", { name: "Production stopped" }),
     ).toBeVisible();
+    await expect(page.getByText("Step 1 / 6")).toBeVisible();
 
     await page.getByRole("link", { name: /Sign In/i }).first().click();
     await expect(page).toHaveURL(/\/sign-in/);
@@ -91,6 +135,13 @@ test.describe("Phase 04 authentication foundation & public judge entry", () => {
         }));
         expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
       }
+
+      // Ensure primary action on /demo-preview is visible within initial viewport
+      const primaryCta = page.getByRole("button", { name: /Find suppliers/i });
+      await expect(primaryCta).toBeVisible();
+      const box = await primaryCta.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.y + box!.height).toBeLessThanOrEqual(vp.height);
     }
 
     expect(consoleErrors).toEqual([]);
