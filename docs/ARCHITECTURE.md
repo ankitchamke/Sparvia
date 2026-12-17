@@ -1,6 +1,6 @@
 # Sparvia — Technical Architecture
 
-> Reconciled against [PHASE-03-ARCHITECTURE.md](./baseline/PHASE-03-ARCHITECTURE.md) and [DECISIONS.md](./DECISIONS.md). Domain services (cascade, guest links, reservations, Historical Evidence Memory) and full operational UI remain deferred to Phase 05+.
+> Reconciled against [PHASE-03-ARCHITECTURE.md](./baseline/PHASE-03-ARCHITECTURE.md) and [DECISIONS.md](./DECISIONS.md). Core domain services and operational UI are implemented across Phases 04–09.
 
 ## 1. Frozen Stack (`PHASE-03-ARCHITECTURE.md` §03.2, §03.5)
 
@@ -41,8 +41,8 @@
 ## 5. Authentication, Route Boundaries & Demo Provisioning (`Phase 04-03`)
 
 - **Route Protection (`src/proxy.ts` + server-side checks):**
-  - Public: `/sign-in(.*)`, `/guest(.*)`, `/api/guest(.*)`, and static assets.
-  - Root `/`: dynamic server redirect (`/operations` when authenticated, `/sign-in` when unauthenticated).
+  - Public: `/`, `/demo-preview`, `/sign-in(.*)`, `/guest(.*)`, `/api/guest(.*)`, and static assets.
+  - Root `/` & `/demo-preview`: static public Precision Operations landing page and read-only interactive walkthrough (`src/lib/public-demo-scenario.ts`, zero DB/API calls).
   - Protected: `/operations`, `/incidents(.*)`, `/enquiries(.*)`, `/network(.*)`, `/evidence`, `/demo`, `/api/*` (except `/api/guest/*`), and any unknown application route (`401` JSON for unauthenticated `/api/*`, redirect to `/sign-in` for pages).
 - **Demo Provisioning & Nagpur Reconciliation (`POST /api/demo/initialise`):**
   - Requires same-origin request check (`assertSameOrigin`), verified Clerk `auth().userId`, `DEMO_MODE === "true"`, and `userId` in `DEMO_ADMIN_CLERK_IDS` (empty allowlist denies all).
