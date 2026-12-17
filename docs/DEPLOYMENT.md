@@ -219,3 +219,18 @@ Run this single end-to-end journey on the live hosted URL (using two browser pro
   2. **PostgreSQL SSL Mode Runtime Warning (`get_runtime_errors`):** Observed non-fatal `pg` v8 stderr `SECURITY WARNING` on `/operations.rsc` and `/api/guest/[token]` (`sslmode=require` treated as alias for `verify-full`). TLS remains full-verification under `pg` v8; changing `?sslmode=require` to `?sslmode=verify-full` in Vercel's `DATABASE_URL` silences the warning cleanly.
   3. **Hobby Plan Observability Note:** Vercel Hobby retains runtime function logs for short windows (`since: "30m"` succeeds; `since: "1h"` exceeds retention).
   4. **Pending Owner Verification:** Genuine authenticated dual-account end-to-end verification (Vidarbha + Axiswell + Mobile Guest link through receipt, restoration, and Evidence Memory per §10).
+
+
+---
+
+## 13. Screenshot Capture Manifest (Submission Assets)
+
+Capture these screens against the live deployment during the final recording session before embedding into `README.md`:
+
+| # | Screen | Route | Required State | Preferred Dimensions | Proposed Filename |
+|---|---|---|---|---|---|
+| 1 | Public landing page | `/` | Initial load showing Precision Operations hero cascade and positioning | `1440×900` | `docs/assets/01-landing-page.png` |
+| 2 | Living Cascade workspace | `/incidents/[id]` | Wave 1 & Wave 2 active/responded nodes with selected supplier detail | `1440×900` | `docs/assets/02-living-cascade.png` |
+| 3 | Guest supplier participation | `/guest/[token]` | Mobile viewport with fresh stock confirmation form and ETA presets | `390×844` | `docs/assets/03-guest-participation.png` |
+| 4 | Downtime-aware comparison | `/incidents/[id]` | Approved offers compared side-by-side showing combined cost breakdown | `1440×900` | `docs/assets/04-downtime-comparison.png` |
+| 5 | Recovery & Historical Evidence | `/evidence` | Resolved incident routing evidence with `"Current availability not verified"` | `1440×900` | `docs/assets/05-evidence-memory.png` |

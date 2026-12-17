@@ -97,3 +97,46 @@ Verified Phase 05 modules and contracts ready for Phase 06 Progressive Confirmat
   - `getEvidenceMemoryData` (`incidents:view_own`, active workspace + active business, sequential `pg@9`-safe queries) derives Historical Evidence Memory strictly from existing `offers`, `enquiries`, `incidents`, `businesses`, and `reservations` within the frozen twelve-table schema using shared `evaluateExactPartEvidence` & `evaluateCategoryFulfilment` rules from `src/lib/supplier-discovery.ts`, deduplicating reservations per offer before evaluation, hiding cross-business private incident links (`ownIncidentId = null` when `requestingBusinessId !== ctx.businessId`), and never exposing downtime rates, commercial prices, private notes, or Clerk identifiers.
   - `computeIncidentOperationalMetrics` computes server-authoritative measurements across `first_supplier_response`, `first_positive_confirmation`, `reservation_acceptance`, `acceptance_to_receipt`, and `total_downtime` directly on `getIncidentWorkspaceData` and `SerializedIncidentWorkspacePatch`, keeping missing timestamps honestly `pending` / `unavailable` without fabricating durations.
 - **Phase 09 Deployment & Handover Readiness:** Requires `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `INTEGRATION_TEST_DATABASE_HOST` (dev/CI only, refused in production runtime), `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_APP_URL` (canonical HTTPS origin), optional `DEMO_MODE` / `DEMO_ADMIN_CLERK_IDS` / `DEMO_SUPPLIER_MEMBERSHIPS` (`operator` supplier mappings distinct from `vidarbha` and demo admins), applied Drizzle schema (`drizzle/0000_curious_maddog.sql`), Vercel/proxy redaction & throttling for path-based `/guest/[token]` / `/guest/reservations/[token]` URLs, and production verification in Phase 09.
+
+## 9. Twelve-Table Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    workspaces ||--o{ businesses : isolates
+    workspaces ||--o{ incidents : scopes
+    businesses ||--o{ business_memberships : grants
+    businesses ||--o{ business_capabilities : declares
+    incidents ||--o{ cascade_candidates : ranks
+    incidents ||--o{ cascade_waves : schedules
+    incidents ||--o{ incident_events : logs
+    cascade_waves ||--o{ enquiries : dispatches
+    businesses ||--o{ enquiries : receives
+    enquiries ||--o| offers : yields
+    enquiries ||--o{ guest_tokens : "enquiry_response"
+    offers ||--o{ reservations : holds
+    reservations ||--o{ guest_tokens : "reservation_decision"
+```
+
+## 10. Full Operational Lifecycle & Decision Branches
+
+```mermaid
+flowchart TD
+    A["Emergency Incident Created (open)"] --> B["Deterministic Supplier Discovery"]
+    B --> C["Wave 1 Dispatched (sourcing)"]
+    C --> D{"Wave 1 Suitable Approved Offer?"}
+    D -- "All unavailable / Deadline elapsed / Manual expand" --> E["Wave 2 Escalation (bounded window)"]
+    D -- "Offer submitted" --> F["Supplier Stock Confirmation (Inbox or Guest Link)"]
+    E --> F
+    F -- "Unavailable" --> D
+    F -- "Exact or Alternative" --> G["Human Technical Review (review)"]
+    G -- "Rejected" --> D
+    G -- "Approved" --> H["Downtime-Aware Offer Comparison"]
+    H --> I["Single-Hold Reservation Request (reservation_pending)"]
+    I --> J{"Supplier Reservation Decision"}
+    J -- "Declined or Expired" --> D
+    J -- "Accepted (reserved)" --> K["Dispatch / Collection (fulfilment)"]
+    K --> L["Physical Receipt Verification (received)"]
+    L --> M["Production Restoration Confirmed (resolved)"]
+    M --> N["90-Day Historical Evidence Memory (/evidence)"]
+    A -. "External / Unresolved / Cancelled" .-> O["Non-Network Terminal Closure"]
+```
