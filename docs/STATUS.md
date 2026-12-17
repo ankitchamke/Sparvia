@@ -1,11 +1,17 @@
 # Sparvia — Implementation Status
 
-- **Current Phase:** Phase 09 Feature Freeze Complete (Task `09-02D` Local Release Candidate Verified · Pending Manual Deployment, Hosted Acceptance & Task `09-03` Submission)
-- **Phase Status:** Core product Phases 00–08 deployed to `https://sparvia.vercel.app` (`dpl_2UFKMN7phERtYL8Qnf2eJsmdQ8Vz`, commit `b917086`); local release candidate (`src/proxy.ts` guest bypass + `09-02B` + `09-02C` + `09-02C.1` + `09-02D` factual copy fixes) passed `276/276` automated tests (`0` skipped) and is feature-frozen pending manual Git commit/redeploy and authenticated hosted acceptance
+- **Current Phase:** Phase 09 Permanent Feature Freeze Complete (Task `09-03` Smart Enquiry Sharing & Final README Verified · Pending Manual Deployment & Hosted Acceptance)
+- **Phase Status:** Core product Phases 00–08 deployed to `https://sparvia.vercel.app` (`dpl_2UFKMN7phERtYL8Qnf2eJsmdQ8Vz`, commit `b917086`); final release candidate (`09-02D` + `09-03` Smart Enquiry Sharing + final README) passed `284/284` automated tests (`0` skipped) and is permanently feature-frozen pending manual Git commit/redeploy and authenticated hosted acceptance
 - **Active Branch:** Owner-managed (`main` at `b917086` hosted; local branch holds the feature-frozen release candidate)
 - **Development Freeze / Submission Targets:** Feature freeze 17 December 2026; demo video & competition submission 18 December 2026 (19 December 5 PM IST retained as emergency buffer)
 - **Last Verified Runtime:** Node.js `v22.24.0`, npm `10.9.9`, Next.js `16.5.1`
-- **Automated Verification Counts:** `173` unit + `78` PostgreSQL integration + `25` Playwright E2E = `276` passing tests (`0` skipped, `0` failed)
+- **Automated Verification Counts:** `181` unit + `78` PostgreSQL integration + `25` Playwright E2E = `284` passing tests (`0` skipped, `0` failed)
+
+## Task 09-03 Summary (Smart Enquiry Sharing & Final README Presentation)
+
+- **Deterministic Supplier-Safe Message Formatter ([src/lib/enquiry-share.ts](file:///d:/Projects/Sparvia/src/lib/enquiry-share.ts)):** Implemented `formatEnquiryShareMessage`, `formatShareDeadline` (explicit timezone abbreviation, e.g., `IST`, with UTC fallback), and `buildWhatsAppShareUrl` (`https://wa.me/?text=...` via `encodeURIComponent`). Excludes internal downtime rates, routing scores, competing offers, and private contact details.
+- **Living Cascade Sharing Controls ([living-cascade-detail.tsx](file:///d:/Projects/Sparvia/src/components/incidents/living-cascade-detail.tsx), [sourcing-coordination-panel.tsx](file:///d:/Projects/Sparvia/src/components/incidents/sourcing-coordination-panel.tsx), [incident-workspace-view.tsx](file:///d:/Projects/Sparvia/src/components/incidents/incident-workspace-view.tsx)):** Extended the in-memory guest link panel with `Copy message`, user-initiated `Share via WhatsApp`, and a collapsible `Preview enquiry message` disclosure while preserving existing token issuance, `Copy link`, and `Mark as shared` workflows.
+- **Verification & Documentation:** Added 8 unit/SSR tests in [tests/unit/enquiry-share.test.ts](file:///d:/Projects/Sparvia/tests/unit/enquiry-share.test.ts), rewrote [README.md](file:///d:/Projects/Sparvia/README.md), and passed `npm run lint`, `npm run typecheck`, `npm run test` (`181/181`), `npm run test:integration` (`78/78`, `reservations.test.ts` run with `--testTimeout=60000` for remote Neon latency), `npm run build`, and `npm run test:e2e` (`25/25`).
 
 ## Task 09-02D Summary (Final Release Candidate Verification & Feature Freeze)
 

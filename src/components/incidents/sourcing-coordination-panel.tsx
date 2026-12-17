@@ -35,6 +35,7 @@ import {
   type LivingCascadeTransitionEvent,
   snapshotCascadeTransitions,
 } from "@/lib/living-cascade";
+import type { TechnicalSpecs } from "@/db/jsonb";
 import type { IncidentUrgency } from "@/lib/operations-dashboard";
 import { resolveEffectiveReservationStatus } from "@/lib/reservations";
 
@@ -42,9 +43,14 @@ export interface SourcingCoordinationPanelProps {
   incidentId: string;
   incidentReference?: string;
   incidentStatus: string;
+  requestingBusinessName?: string | null;
   componentName: string;
+  category?: string | null;
+  manufacturer?: string | null;
   partNumber?: string | null;
+  technicalSpecs?: TechnicalSpecs | null;
   quantity?: number;
+  requiredByIso?: string | null;
   urgency: IncidentUrgency;
   generatedAtIso: string;
   sourcing: IncidentSourcingState;
@@ -59,9 +65,14 @@ export function SourcingCoordinationPanel({
   incidentId,
   incidentReference = "EMERGENCY REQUEST",
   incidentStatus,
+  requestingBusinessName = null,
   componentName,
+  category = null,
+  manufacturer = null,
   partNumber = null,
+  technicalSpecs = null,
   quantity = 1,
+  requiredByIso = null,
   urgency,
   generatedAtIso,
   sourcing,
@@ -363,6 +374,7 @@ export function SourcingCoordinationPanel({
           expiresAt: payload.expiresAt!,
           isReplacement: Boolean(payload.isReplacement),
           copied: false,
+          messageCopied: false,
           clipboardError: null,
         },
       }));
@@ -381,44 +393,74 @@ export function SourcingCoordinationPanel({
     }
   }
 
-  async function handleCopyLink(enquiryId: string, guestUrl: string) {
+  async function writeClipboardText(
+    enquiryId: string,
+    text: string,
+    target: "link" | "message",
+  ) {
     if (!navigator.clipboard?.writeText) {
       setIssuedLinksByEnquiryId((prev) => ({
         ...prev,
         [enquiryId]: {
           ...prev[enquiryId],
-          copied: false,
+          copied: target === "link" ? false : prev[enquiryId]?.copied ?? false,
+          messageCopied:
+            target === "message"
+              ? false
+              : prev[enquiryId]?.messageCopied ?? false,
           clipboardError:
-            "Clipboard access is unavailable in this browser context. Select and copy the link field manually.",
+            target === "link"
+              ? "Clipboard access is unavailable in this browser context. Select and copy the link field manually."
+              : "Clipboard access is unavailable in this browser context. Open the message preview below to copy manually.",
         },
       }));
       return;
     }
 
     try {
-      await navigator.clipboard.writeText(guestUrl);
+      await navigator.clipboard.writeText(text);
       setIssuedLinksByEnquiryId((prev) => ({
         ...prev,
         [enquiryId]: {
           ...prev[enquiryId],
-          copied: true,
+          copied: target === "link" ? true : prev[enquiryId]?.copied ?? false,
+          messageCopied:
+            target === "message"
+              ? true
+              : prev[enquiryId]?.messageCopied ?? false,
           clipboardError: null,
         },
       }));
       setStatusMessage(
-        "Link copied to clipboard. Remember to click Mark as shared once sent.",
+        target === "link"
+          ? "Link copied to clipboard. Remember to click Mark as shared once sent."
+          : "Enquiry message copied to clipboard. Remember to click Mark as shared once sent.",
       );
     } catch {
       setIssuedLinksByEnquiryId((prev) => ({
         ...prev,
         [enquiryId]: {
           ...prev[enquiryId],
-          copied: false,
+          copied: target === "link" ? false : prev[enquiryId]?.copied ?? false,
+          messageCopied:
+            target === "message"
+              ? false
+              : prev[enquiryId]?.messageCopied ?? false,
           clipboardError:
-            "Browser blocked clipboard copy. Use the read-only link field below to copy manually.",
+            target === "link"
+              ? "Browser blocked clipboard copy. Use the read-only link field below to copy manually."
+              : "Browser blocked clipboard copy. Open the message preview below to copy manually.",
         },
       }));
     }
+  }
+
+  function handleCopyLink(enquiryId: string, guestUrl: string) {
+    return writeClipboardText(enquiryId, guestUrl, "link");
+  }
+
+  function handleCopyMessage(enquiryId: string, message: string) {
+    return writeClipboardText(enquiryId, message, "message");
   }
 
   async function handleMarkShared(enquiryId: string) {
@@ -911,7 +953,18 @@ export function SourcingCoordinationPanel({
           }
           onGenerateLink={handleGenerateLink}
           onCopyLink={handleCopyLink}
+          onCopyMessage={handleCopyMessage}
           onMarkShared={handleMarkShared}
+          shareContext={{
+            requestingBusinessName,
+            componentName,
+            category,
+            manufacturer,
+            partNumber,
+            technicalSpecs,
+            quantity,
+            requiredByIso,
+          }}
         />
       ) : null}
     </div>

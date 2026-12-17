@@ -314,9 +314,14 @@ export function IncidentWorkspaceView({
                     incidentId={incident.id}
                     incidentReference={incident.reference}
                     incidentStatus={incident.status}
+                    requestingBusinessName={data.requestingBusiness?.name ?? null}
                     componentName={incident.componentName}
+                    category={incident.category}
+                    manufacturer={incident.manufacturer}
                     partNumber={incident.partNumber}
+                    technicalSpecs={incident.technicalSpecs}
                     quantity={incident.quantity}
+                    requiredByIso={incident.requiredBy.toISOString()}
                     urgency={incident.urgency}
                     generatedAtIso={generatedAtIso}
                     sourcing={data.sourcing}
