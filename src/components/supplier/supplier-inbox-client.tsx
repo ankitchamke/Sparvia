@@ -9,7 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/cn";
-import { formatCollectionPreferenceLabel, formatPaiseAsInr } from "@/lib/incidents";
+import { formatCollectionPreferenceLabel, formatCurrencyPaiseAsInr } from "@/lib/incidents";
 import { formatReservationStatusLabel } from "@/lib/reservations";
 import {
   getSupplierInboxStatusLabel,
@@ -211,7 +211,7 @@ export function SupplierInboxClient({
                       </strong>
                     </span>
                     <span className="font-mono">
-                      Qty {res.quantity} · {formatPaiseAsInr(res.agreedTotalPaise)}
+                      Qty {res.quantity} · {formatCurrencyPaiseAsInr(res.agreedTotalPaise)}
                     </span>
                     <span>
                       {formatCollectionPreferenceLabel(res.collectionPreference)}

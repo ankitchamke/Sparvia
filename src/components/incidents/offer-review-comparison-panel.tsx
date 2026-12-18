@@ -27,7 +27,7 @@ import type {
   WorkspaceReservationItem,
   WorkspaceSubmittedOfferSummary,
 } from "@/lib/incident-workspace";
-import { formatPaiseAsInr } from "@/lib/incidents";
+import { formatCurrencyPaiseAsInr } from "@/lib/incidents";
 import {
   buildIncidentOfferComparison,
   type ComparableOfferInput,
@@ -407,7 +407,7 @@ export function OfferReviewComparisonPanel({
     "Human technical verification and downtime-adjusted operational comparison.";
   if (comparison.tradeoffHighlight) {
     const h = comparison.tradeoffHighlight;
-    headerDescription = `${h.fasterSupplierName} lowers estimated total by ${formatPaiseAsInr(h.combinedSavingsPaise)} (${h.minutesSaved} min faster despite ${formatPaiseAsInr(h.purchasePremiumPaise)} higher part cost).`;
+    headerDescription = `${h.fasterSupplierName} lowers estimated total by ${formatCurrencyPaiseAsInr(h.combinedSavingsPaise)} (${h.minutesSaved} min faster despite ${formatCurrencyPaiseAsInr(h.purchasePremiumPaise)} higher part cost).`;
   } else if (!comparison.hasDowntimeRate && comparableCount > 0) {
     headerDescription =
       "Hourly downtime rate unavailable — ordered by part and transport subtotal only.";
@@ -1108,7 +1108,7 @@ export function OfferReviewComparisonPanel({
                       Agreed total
                     </dt>
                     <dd className="font-mono font-semibold text-text-primary">
-                      {formatPaiseAsInr(res.agreedTotalPaise)}
+                      {formatCurrencyPaiseAsInr(res.agreedTotalPaise)}
                     </dd>
                   </div>
                   <div>
@@ -1385,7 +1385,7 @@ export function OfferReviewComparisonPanel({
                     ·{" "}
                     <span className="font-mono text-[11px] text-text-secondary">
                       {hist.actualPartNumber} ·{" "}
-                      {formatPaiseAsInr(hist.agreedTotalPaise)}
+                      {formatCurrencyPaiseAsInr(hist.agreedTotalPaise)}
                     </span>
                     {hist.notes ? (
                       <p className="mt-0.5 text-[11px] text-text-secondary">
@@ -1484,14 +1484,14 @@ export function OfferReviewComparisonPanel({
 
                       <td className="py-3 px-2.5 text-right align-top font-mono text-text-primary">
                         <div>
-                          {formatPaiseAsInr(row.cost.purchaseSubtotalPaise)}
+                          {formatCurrencyPaiseAsInr(row.cost.purchaseSubtotalPaise)}
                         </div>
                         <div className="text-[11px] text-text-secondary">
                           {row.cost.quantityRequired > 1
-                            ? `${formatPaiseAsInr(row.cost.unitPricePaise)} × ${row.cost.quantityRequired}`
-                            : formatPaiseAsInr(row.cost.unitPricePaise)}
+                            ? `${formatCurrencyPaiseAsInr(row.cost.unitPricePaise)} × ${row.cost.quantityRequired}`
+                            : formatCurrencyPaiseAsInr(row.cost.unitPricePaise)}
                           {row.cost.transportCostPaise > 0
-                            ? ` + ${formatPaiseAsInr(row.cost.transportCostPaise)}`
+                            ? ` + ${formatCurrencyPaiseAsInr(row.cost.transportCostPaise)}`
                             : ""}
                         </div>
                       </td>
@@ -1511,7 +1511,7 @@ export function OfferReviewComparisonPanel({
 
                       <td className="py-3 px-2.5 text-right align-top font-mono text-text-primary">
                         {row.cost.downtimeCostPaise !== null ? (
-                          formatPaiseAsInr(row.cost.downtimeCostPaise)
+                          formatCurrencyPaiseAsInr(row.cost.downtimeCostPaise)
                         ) : (
                           <span className="font-sans text-text-secondary">
                             Rate unavailable
@@ -1523,7 +1523,7 @@ export function OfferReviewComparisonPanel({
                         {row.cost.combinedTotalPaise !== null ? (
                           <>
                             <div className="font-mono font-semibold text-text-primary">
-                              {formatPaiseAsInr(row.cost.combinedTotalPaise)}
+                              {formatCurrencyPaiseAsInr(row.cost.combinedTotalPaise)}
                             </div>
                             {row.isLowestCombinedRecommendation ? (
                               <div className="text-[11px] font-medium text-signal-teal">
@@ -1645,7 +1645,7 @@ export function OfferReviewComparisonPanel({
                       Part + transport
                     </dt>
                     <dd className="font-mono font-medium text-text-primary">
-                      {formatPaiseAsInr(row.cost.purchaseSubtotalPaise)}
+                      {formatCurrencyPaiseAsInr(row.cost.purchaseSubtotalPaise)}
                     </dd>
                   </div>
                   <div>
@@ -1667,7 +1667,7 @@ export function OfferReviewComparisonPanel({
                     </dt>
                     <dd className="font-mono text-text-primary">
                       {row.cost.downtimeCostPaise !== null
-                        ? formatPaiseAsInr(row.cost.downtimeCostPaise)
+                        ? formatCurrencyPaiseAsInr(row.cost.downtimeCostPaise)
                         : "Rate unavailable"}
                     </dd>
                   </div>
@@ -1677,7 +1677,7 @@ export function OfferReviewComparisonPanel({
                     </dt>
                     <dd className="font-mono font-semibold text-text-primary">
                       {row.cost.combinedTotalPaise !== null
-                        ? formatPaiseAsInr(row.cost.combinedTotalPaise)
+                        ? formatCurrencyPaiseAsInr(row.cost.combinedTotalPaise)
                         : "Unavailable"}
                     </dd>
                   </div>
@@ -1785,7 +1785,7 @@ export function OfferReviewComparisonPanel({
                         </span>{" "}
                         · Agreed total{" "}
                         <span className="font-mono font-semibold text-text-primary">
-                          {formatPaiseAsInr(agreedTotalPaise)}
+                          {formatCurrencyPaiseAsInr(agreedTotalPaise)}
                         </span>{" "}
                         ({reqRow.offer.etaMinutes} min ETA)
                       </p>

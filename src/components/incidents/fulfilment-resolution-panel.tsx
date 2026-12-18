@@ -33,7 +33,7 @@ import {
   type WorkspaceFulfilmentDetails,
   type WorkspaceReservationItem,
 } from "@/lib/incident-workspace";
-import { formatPaiseAsInr } from "@/lib/incidents";
+import { formatCurrencyPaiseAsInr } from "@/lib/incidents";
 import type { IncidentOperationalMetrics } from "@/lib/operational-metrics";
 import { isTerminalIncidentStatus } from "@/lib/operations-dashboard";
 
@@ -434,7 +434,7 @@ export function FulfilmentResolutionPanel({
                 <p className="text-xs text-text-secondary">Quantity & total</p>
                 <p className="mt-0.5 font-mono text-xs text-text-primary">
                   Qty {fulfilmentDetails?.quantityReceived ?? primaryReservation.quantity}{" "}
-                  · {formatPaiseAsInr(primaryReservation.agreedTotalPaise)}
+                  · {formatCurrencyPaiseAsInr(primaryReservation.agreedTotalPaise)}
                 </p>
               </div>
             </div>
@@ -785,7 +785,7 @@ export function FulfilmentResolutionPanel({
             <p className="text-xs text-text-secondary">Quantity & agreed cost</p>
             <p className="mt-0.5 font-mono text-xs text-text-primary">
               Qty {primaryReservation.quantity} ·{" "}
-              {formatPaiseAsInr(primaryReservation.agreedTotalPaise)}
+              {formatCurrencyPaiseAsInr(primaryReservation.agreedTotalPaise)}
             </p>
           </div>
         </div>

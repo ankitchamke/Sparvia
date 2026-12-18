@@ -22,7 +22,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { formatOfferConditionLabel } from "@/lib/guest-responses";
 import {
   formatCollectionPreferenceLabel,
-  formatPaiseAsInr,
+  formatCurrencyPaiseAsInr,
 } from "@/lib/incidents";
 import {
   formatReservationStatusLabel,
@@ -332,7 +332,7 @@ export function ReservationDecisionExperience({
             <div>
               <dt className="text-text-secondary">Agreed total</dt>
               <dd className="mt-0.5 font-mono font-medium text-text-primary">
-                {formatPaiseAsInr(res.agreedTotalPaise)}
+                {formatCurrencyPaiseAsInr(res.agreedTotalPaise)}
               </dd>
             </div>
             {res.acceptedAt ? (
@@ -519,12 +519,12 @@ export function ReservationDecisionExperience({
             <div>
               <dt className="text-text-secondary">Agreed total</dt>
               <dd className="mt-0.5 font-mono font-semibold text-text-primary">
-                {formatPaiseAsInr(activeReservation.agreedTotalPaise)}
+                {formatCurrencyPaiseAsInr(activeReservation.agreedTotalPaise)}
               </dd>
               <span className="text-[11px] text-text-secondary">
-                {formatPaiseAsInr(activeReservation.unitPricePaise)} unit
+                {formatCurrencyPaiseAsInr(activeReservation.unitPricePaise)} unit
                 {activeReservation.transportCostPaise > 0
-                  ? ` + ${formatPaiseAsInr(activeReservation.transportCostPaise)} transport`
+                  ? ` + ${formatCurrencyPaiseAsInr(activeReservation.transportCostPaise)} transport`
                   : ""}
               </span>
             </div>
@@ -730,7 +730,7 @@ export function ReservationDecisionExperience({
                 <span className="leading-relaxed text-text-primary">
                   I confirm this component is physically held for{" "}
                   {activeReservation.requestingBusinessName} under the agreed{" "}
-                  {formatPaiseAsInr(activeReservation.agreedTotalPaise)} terms and
+                  {formatCurrencyPaiseAsInr(activeReservation.agreedTotalPaise)} terms and
                   specified window.
                 </span>
               </label>
